@@ -1,6 +1,6 @@
 import { v4 as uuidv4 } from "uuid";
 import { getDocumentsCollection } from "../db/mongodb";
-import { createChunkNode, createDocumentNode } from "../db/neo4j";
+import { createChunkNodes, createDocumentNode } from "../db/neo4j";
 import { initializeQdrantCollection, insertVectors } from "../db/qdrant";
 import { generateEmbeddings } from "./embeddings";
 import {
@@ -89,19 +89,16 @@ export async function processDocument(
     // Create document node
     await createDocumentNode(docId, userId, filename);
 
-    // Create chunk nodes and relationships
-    for (let i = 0; i < chunks.length; i++) {
-      const chunk = chunks[i];
-      const vectorPoint = vectorData[i];
-
-      await createChunkNode(
-        vectorPoint.id, // Use the UUID point ID
-        docId,
-        userId,
-        chunk.text,
-        chunk.chunkIndex,
-      );
-    }
+    // Create all chunk nodes and CONTAINS relationships in one query
+    await createChunkNodes(
+      docId,
+      userId,
+      chunks.map((chunk, i) => ({
+        chunkId: vectorData[i].id, // Same UUID as the Qdrant point
+        text: chunk.text,
+        chunkIndex: chunk.chunkIndex,
+      })),
+    );
 
     // Step 7: Extract entities and populate knowledge graph
     console.log("Step 7: Extracting entities and relationships...");

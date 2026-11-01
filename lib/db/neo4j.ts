@@ -127,6 +127,34 @@ export async function createChunkNode(
   }
 }
 
+// Create many chunk nodes for one document in a single round trip
+export async function createChunkNodes(
+  docId: string,
+  userId: string,
+  chunks: Array<{ chunkId: string; text: string; chunkIndex: number }>,
+) {
+  if (chunks.length === 0) return;
+
+  const session = getSession();
+
+  try {
+    await session.run(
+      `
+      MATCH (d:Document {docId: $docId, userId: $userId})
+      UNWIND $chunks AS chunk
+      CREATE (c:Chunk {chunkId: chunk.chunkId, userId: $userId, text: chunk.text, chunkIndex: chunk.chunkIndex, createdAt: datetime()})
+      CREATE (d)-[:CONTAINS]->(c)
+      `,
+      { docId, userId, chunks },
+    );
+  } catch (error) {
+    console.error("Error creating chunk nodes:", error);
+    throw error;
+  } finally {
+    await session.close();
+  }
+}
+
 // Create entity node and link to chunk
 export async function createEntityNode(
   entityId: string,

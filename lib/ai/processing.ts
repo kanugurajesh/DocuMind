@@ -25,7 +25,6 @@ export async function extractTextFromFile(
         return await extractTextFromPDF(fileBuffer);
 
       case "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
-      case "application/msword":
         return await extractTextFromWord(fileBuffer);
 
       case "text/plain":
@@ -77,8 +76,7 @@ async function extractTextFromPDF(buffer: Buffer): Promise<ExtractedContent> {
       text: extractedText,
       metadata: {
         pageCount: docs.length,
-        wordCount: extractedText.split(/\s+/).filter((word) => word.length > 0)
-          .length,
+        wordCount: countWords(extractedText),
         title: metadata.title || undefined,
         author: metadata.author || undefined,
         subject: metadata.subject || undefined,
@@ -103,7 +101,7 @@ async function extractTextFromWord(buffer: Buffer): Promise<ExtractedContent> {
     const result = await mammoth.extractRawText({ buffer });
 
     const text = result.value;
-    const wordCount = text.split(/\s+/).length;
+    const wordCount = countWords(text);
 
     return {
       text,
@@ -120,7 +118,7 @@ async function extractTextFromWord(buffer: Buffer): Promise<ExtractedContent> {
 // Extract text from plain text files
 function extractTextFromTxt(buffer: Buffer): ExtractedContent {
   const text = buffer.toString("utf-8");
-  const wordCount = text.split(/\s+/).length;
+  const wordCount = countWords(text);
 
   return {
     text,
@@ -128,6 +126,12 @@ function extractTextFromTxt(buffer: Buffer): ExtractedContent {
       wordCount,
     },
   };
+}
+
+// `"".split(/\s+/)` yields [""] and leading/trailing whitespace yields empty
+// entries, so count only non-empty tokens
+function countWords(text: string): number {
+  return text.split(/\s+/).filter((word) => word.length > 0).length;
 }
 
 // Split text into chunks
@@ -146,7 +150,13 @@ export function chunkText(
   overlap: number = 50,
 ): TextChunk[] {
   const chunks: TextChunk[] = [];
-  const words = text.split(/\s+/);
+  const words = text.split(/\s+/).filter((word) => word.length > 0);
+  // Overlap must be smaller than the chunk, or the window would never advance
+  const step = Math.max(1, chunkSize - Math.max(0, overlap));
+
+  // No text at all (e.g. a scanned PDF with no text layer): no chunks, so the
+  // pipeline reports a clear error instead of embedding an empty string
+  if (words.length === 0) return chunks;
 
   if (words.length <= chunkSize) {
     // If text is smaller than chunk size, return as single chunk
@@ -160,36 +170,34 @@ export function chunkText(
     return chunks;
   }
 
+  // Character offset of each word in the space-joined text, computed once
+  // rather than re-joining every preceding word for each chunk (O(n²))
+  const wordOffsets: number[] = [];
+  let offset = 0;
+  for (const word of words) {
+    wordOffsets.push(offset);
+    offset += word.length + 1;
+  }
+
   let chunkIndex = 0;
-  let startIndex = 0;
 
-  while (startIndex < words.length) {
+  for (let startIndex = 0; startIndex < words.length; startIndex += step) {
     const endIndex = Math.min(startIndex + chunkSize, words.length);
-    const chunkWords = words.slice(startIndex, endIndex);
-    const chunkText = chunkWords.join(" ");
-
-    // Calculate character positions
-    const wordsBeforeChunk = words.slice(0, startIndex);
-    const startPosition =
-      wordsBeforeChunk.join(" ").length + (wordsBeforeChunk.length > 0 ? 1 : 0);
-    const endPosition = startPosition + chunkText.length;
+    const chunkText = words.slice(startIndex, endIndex).join(" ");
+    const startPosition = wordOffsets[startIndex];
 
     chunks.push({
       id: `chunk_${chunkIndex}`,
       text: chunkText,
       startPosition,
-      endPosition,
+      endPosition: startPosition + chunkText.length,
       chunkIndex,
     });
-
-    // Move to next chunk with overlap
-    startIndex = endIndex - overlap;
     chunkIndex++;
 
-    // Prevent infinite loop
-    if (startIndex >= endIndex - overlap) {
-      break;
-    }
+    // The last window reached the end of the text; another would only
+    // repeat words already covered by the overlap
+    if (endIndex === words.length) break;
   }
 
   return chunks;
@@ -209,9 +217,9 @@ export function preprocessText(text: string): string {
   cleaned = cleaned.replace(/\.{3,}/g, "...");
   cleaned = cleaned.replace(/-{3,}/g, "---");
 
-  // Normalize quotes
-  cleaned = cleaned.replace(/[""]|``|''/g, '"');
-  cleaned = cleaned.replace(/['']|`/g, "'");
+  // Normalize curly/backtick quotes to their ASCII equivalents
+  cleaned = cleaned.replace(/[“”„]|``/g, '"');
+  cleaned = cleaned.replace(/[‘’‚]|`/g, "'");
 
   return cleaned.trim();
 }

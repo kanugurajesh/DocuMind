@@ -55,7 +55,7 @@ const shelf = [
     no: "06",
     icon: FileText,
     title: "Multi-Format",
-    description: "PDF, DOCX, DOC, and plain text — filed the same way, searchable the same way.",
+    description: "PDF, DOCX and plain text — filed the same way, searchable the same way.",
   },
 ];
 

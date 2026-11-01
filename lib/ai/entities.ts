@@ -82,6 +82,9 @@ Return only valid JSON, no additional text.
       ],
       temperature: 0.1, // Low temperature for consistent extraction
       max_tokens: 1500,
+      // JSON mode (honoured by OpenAI and Ollama) stops the model wrapping the
+      // object in prose or Markdown fences, which made JSON.parse fail
+      response_format: { type: "json_object" },
     });
 
     const content = response.choices[0]?.message?.content;
@@ -90,7 +93,7 @@ Return only valid JSON, no additional text.
     }
 
     try {
-      const result = JSON.parse(content);
+      const result = parseJsonObject(content);
 
       // Process and validate extracted entities
       const entities: ExtractedEntity[] = (result.entities || [])
@@ -136,6 +139,19 @@ Return only valid JSON, no additional text.
   } catch (error) {
     console.error("Error extracting entities:", error);
     return { entities: [], relationships: [] };
+  }
+}
+
+// Parse a JSON object from model output, tolerating Markdown code fences or
+// stray text around it (some local models ignore JSON mode)
+function parseJsonObject(content: string): any {
+  try {
+    return JSON.parse(content);
+  } catch {
+    const start = content.indexOf("{");
+    const end = content.lastIndexOf("}");
+    if (start === -1 || end <= start) throw new Error("No JSON object found");
+    return JSON.parse(content.slice(start, end + 1));
   }
 }
 

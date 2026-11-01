@@ -103,17 +103,16 @@ export async function DELETE(request: NextRequest) {
         console.warn("⚠️ Qdrant vector deletion skipped due to connection issues");
       }
 
-      // Delete from other storage systems in parallel
+      // Delete the stored file and graph in parallel
       await Promise.all([
-        // Delete from MongoDB
-        documentsCollection.deleteOne({ docId, userId }),
-
-        // Delete from AWS S3
         deleteFile(`${userId}/${docId}/${document.filename}`),
-
-        // Delete from Neo4j graph
         deleteDocumentGraph(docId, userId),
       ]);
+
+      // Remove the MongoDB record last: if a step above fails, the document
+      // stays listed so the user can retry, instead of the file and graph
+      // being orphaned with no record pointing at them
+      await documentsCollection.deleteOne({ docId, userId });
 
       const message = qdrantSkipped
         ? "Document deleted successfully (vector deletion skipped due to Qdrant connection issues)"

@@ -14,7 +14,6 @@ export function DocumentUpload({
   acceptedTypes = [
     "application/pdf",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    "application/msword",
     "text/plain",
   ],
 }: DocumentUploadProps) {
@@ -165,7 +164,7 @@ export function DocumentUpload({
 
           {/* File Type Info */}
           <div className="catalog-number">
-            <p>Supported formats: PDF, DOCX, DOC, TXT</p>
+            <p>Supported formats: PDF, DOCX, TXT</p>
             <p>Maximum file size: {maxSizeKB / 1024}MB</p>
           </div>
         </div>

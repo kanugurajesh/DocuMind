@@ -1,5 +1,5 @@
 import { auth } from "@/lib/auth";
-import { type NextRequest, NextResponse } from "next/server";
+import { after, type NextRequest, NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
 import { getDocumentsCollection } from "@/lib/db/mongodb";
 import { uploadFileBuffer } from "@/lib/storage/s3";
@@ -31,7 +31,6 @@ export async function POST(request: NextRequest) {
     const allowedTypes = [
       "application/pdf",
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      "application/msword",
       "text/plain",
     ];
 
@@ -40,7 +39,7 @@ export async function POST(request: NextRequest) {
         {
           success: false,
           error:
-            "Unsupported file type. Please upload PDF, DOCX, DOC, or TXT files.",
+            "Unsupported file type. Please upload PDF, DOCX, or TXT files. (Legacy .doc files must be saved as .docx first.)",
         },
         { status: 400 },
       );
@@ -64,9 +63,17 @@ export async function POST(request: NextRequest) {
     const docId = uuidv4();
     const fileBuffer = Buffer.from(await file.arrayBuffer());
 
+    // `filename` becomes the last segment of the storage key
+    // (`${userId}/${docId}/${filename}`), so path separators and control
+    // characters must not survive into it. `originalName` keeps the name as
+    // uploaded for display and downloads.
+    const filename =
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping control chars is the point
+      file.name.replace(/[\\/\x00-\x1F\x7F]/g, "_").trim() || "document";
+
     // Upload to AWS S3
     const { blobUrl } = await uploadFileBuffer(
-      file.name,
+      filename,
       fileBuffer,
       file.type,
       userId,
@@ -76,7 +83,7 @@ export async function POST(request: NextRequest) {
     // Create document record in MongoDB
     const document: Omit<Document, "_id"> = {
       docId,
-      filename: file.name,
+      filename,
       originalName: file.name,
       blobUrl,
       userId,
@@ -90,16 +97,20 @@ export async function POST(request: NextRequest) {
     };
 
     const documentsCollection = await getDocumentsCollection();
-    const _result = await documentsCollection.insertOne(document);
+    await documentsCollection.insertOne(document);
 
-    // Trigger document processing pipeline
-    const { queueDocumentProcessing } = await import("@/lib/ai/pipeline");
-    queueDocumentProcessing(docId, userId, file.name, file.type);
+    // Run the processing pipeline after the response is sent. `after()` keeps
+    // the function alive until it finishes on serverless hosts (e.g. Vercel),
+    // where a bare setImmediate would be frozen or killed with the request.
+    after(async () => {
+      const { processDocument } = await import("@/lib/ai/pipeline");
+      await processDocument(docId, userId, filename, file.type);
+    });
 
     return NextResponse.json({
       success: true,
       docId,
-      filename: file.name,
+      filename,
       message: "File uploaded successfully. Processing will begin shortly.",
     });
   } catch (error) {
