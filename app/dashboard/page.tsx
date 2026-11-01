@@ -51,10 +51,23 @@ export default function DashboardPage() {
       if (showLoadingState) {
         setLoading(true);
       }
-      const response = await axios.get("/api/documents");
-      if (response.data.success) {
-        setDocuments(response.data.documents || []);
+      // The API paginates (default 10/page), but this page paginates, searches
+      // and counts client-side, so it needs every document — walk all pages.
+      const allDocuments: Document[] = [];
+      let page = 1;
+      let hasNext = true;
+      while (hasNext) {
+        const response = await axios.get("/api/documents", {
+          params: { page, limit: 100 },
+        });
+        if (!response.data.success) {
+          throw new Error(response.data.error || "Failed to load documents");
+        }
+        allDocuments.push(...(response.data.documents || []));
+        hasNext = Boolean(response.data.pagination?.hasNext);
+        page++;
       }
+      setDocuments(allDocuments);
     } catch (error: any) {
       console.error("Error fetching documents:", error);
       const errorMsg = "Failed to load documents";

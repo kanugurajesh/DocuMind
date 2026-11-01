@@ -163,117 +163,156 @@ export async function createEntityNode(
 export async function getUserGraphData(userId: string, docIds?: string[]) {
   const session = getSession();
 
+  // Fetched as a handful of flat queries rather than one big chain of
+  // OPTIONAL MATCHes: the chained form produced a row per
+  // document×chunk×entity×topic combination and re-ran every relationship
+  // comprehension on each row, which made this endpoint take tens of seconds.
+  // Relationships are matched directed so each one is returned exactly once.
+  const nodes = new Map<string, any>();
+  const edges = new Map<string, any>();
+
+  const addNode = (type: string, idKey: string, properties: any) => {
+    const id = properties[idKey];
+    nodes.set(id, { id, type, ...properties });
+  };
+  const addEdge = (edge: {
+    type: string;
+    startNodeId: string;
+    endNodeId: string;
+    [key: string]: unknown;
+  }) => {
+    edges.set(`${edge.type}:${edge.startNodeId}:${edge.endNodeId}`, edge);
+  };
+
   try {
-    let query = `
+    const documentResult = await session.run(
+      `
       MATCH (d:Document {userId: $userId})
-      OPTIONAL MATCH (d)-[:CONTAINS]->(c:Chunk {userId: $userId})
-      OPTIONAL MATCH (c)-[:MENTIONS]->(e:Entity {userId: $userId})
-      OPTIONAL MATCH (t:Topic {userId: $userId})-[:CATEGORIZES]->(d)
-    `;
+      WHERE $docIds IS NULL OR d.docId IN $docIds
+      RETURN d
+      `,
+      { userId, docIds: docIds && docIds.length > 0 ? docIds : null },
+    );
 
-    const params: any = { userId };
-
-    if (docIds && docIds.length > 0) {
-      query += ` WHERE d.docId IN $docIds`;
-      params.docIds = docIds;
+    for (const record of documentResult.records) {
+      addNode("Document", "docId", record.get("d").properties);
     }
 
-    query += `
-      RETURN d, c, e, t,
-             [(d)-[:CONTAINS]->(c) | {type: 'CONTAINS', startNodeId: d.docId, endNodeId: c.chunkId}] as containsRels,
-             [(c)-[:MENTIONS]->(e) | {type: 'MENTIONS', startNodeId: c.chunkId, endNodeId: e.entityId}] as mentionsRels,
-             [(e)-[r:COOCCURS_WITH]-(e2:Entity {userId: $userId}) WHERE r.confidence > 0.3 | {type: 'COOCCURS_WITH', startNodeId: e.entityId, endNodeId: e2.entityId, confidence: r.confidence, count: r.count}] as cooccurrenceRels,
-             [(e)-[r:SIMILAR_TO]-(e2:Entity {userId: $userId}) WHERE r.similarity > 0.5 | {type: 'SIMILAR_TO', startNodeId: e.entityId, endNodeId: e2.entityId, similarity: r.similarity}] as similarityRels,
-             [(e)-[r:SAME_AS]->(e2:Entity {userId: $userId}) | {type: 'SAME_AS', startNodeId: e.entityId, endNodeId: e2.entityId, confidence: r.confidence}] as sameAsRels,
-             [(d)-[r:SIMILAR_TO]-(d2:Document {userId: $userId}) | {type: 'DOCUMENT_SIMILAR_TO', startNodeId: d.docId, endNodeId: d2.docId, similarity: r.similarity}] as docSimilarityRels,
-             [(t)-[r:CATEGORIZES]->(d) | {type: 'CATEGORIZES', startNodeId: t.topicId, endNodeId: d.docId, relevance: r.relevance}] as topicRels
-    `;
+    const selectedDocIds = Array.from(nodes.keys());
+    if (selectedDocIds.length === 0) {
+      return { nodes: [], edges: [] };
+    }
 
-    const result = await session.run(query, params);
+    const chunkResult = await session.run(
+      `
+      MATCH (d:Document {userId: $userId})-[:CONTAINS]->(c:Chunk {userId: $userId})
+      WHERE d.docId IN $docIds
+      OPTIONAL MATCH (c)-[:MENTIONS]->(e:Entity {userId: $userId})
+      RETURN d.docId AS docId, c, collect(e) AS entities
+      `,
+      { userId, docIds: selectedDocIds },
+    );
 
-    const nodes = new Map();
-    const edges = new Set();
+    const entityIds = new Set<string>();
+    for (const record of chunkResult.records) {
+      const chunk = record.get("c").properties;
+      addNode("Chunk", "chunkId", chunk);
+      addEdge({
+        type: "CONTAINS",
+        startNodeId: record.get("docId"),
+        endNodeId: chunk.chunkId,
+      });
 
-    result.records.forEach((record) => {
-      const document = record.get("d");
-      const chunk = record.get("c");
-      const entity = record.get("e");
-      const topic = record.get("t");
-
-      // Add nodes
-      if (document) {
-        nodes.set(document.properties.docId, {
-          id: document.properties.docId,
-          type: "Document",
-          ...document.properties,
+      for (const entityNode of record.get("entities")) {
+        const entity = entityNode.properties;
+        addNode("Entity", "entityId", entity);
+        entityIds.add(entity.entityId);
+        addEdge({
+          type: "MENTIONS",
+          startNodeId: chunk.chunkId,
+          endNodeId: entity.entityId,
         });
       }
+    }
 
-      if (chunk) {
-        nodes.set(chunk.properties.chunkId, {
-          id: chunk.properties.chunkId,
-          type: "Chunk",
-          ...chunk.properties,
-        });
+    if (entityIds.size > 0) {
+      const entityRelResult = await session.run(
+        `
+        MATCH (e1:Entity {userId: $userId})-[r:COOCCURS_WITH|SIMILAR_TO|SAME_AS]->(e2:Entity {userId: $userId})
+        WHERE e1.entityId IN $entityIds AND e2.entityId IN $entityIds
+          AND (
+            (type(r) = 'COOCCURS_WITH' AND r.confidence > 0.3)
+            OR (type(r) = 'SIMILAR_TO' AND r.similarity > 0.5)
+            OR type(r) = 'SAME_AS'
+          )
+        RETURN e1.entityId AS startNodeId, e2.entityId AS endNodeId, type(r) AS type,
+               r.confidence AS confidence, r.count AS count, r.similarity AS similarity
+        `,
+        { userId, entityIds: Array.from(entityIds) },
+      );
+
+      for (const record of entityRelResult.records) {
+        const type = record.get("type");
+        const base = {
+          type,
+          startNodeId: record.get("startNodeId"),
+          endNodeId: record.get("endNodeId"),
+        };
+        if (type === "COOCCURS_WITH") {
+          addEdge({
+            ...base,
+            confidence: record.get("confidence"),
+            count: record.get("count"),
+          });
+        } else if (type === "SIMILAR_TO") {
+          addEdge({ ...base, similarity: record.get("similarity") });
+        } else {
+          addEdge({ ...base, confidence: record.get("confidence") });
+        }
       }
+    }
 
-      if (entity) {
-        nodes.set(entity.properties.entityId, {
-          id: entity.properties.entityId,
-          type: "Entity",
-          ...entity.properties,
-        });
-      }
+    const docSimilarityResult = await session.run(
+      `
+      MATCH (d1:Document {userId: $userId})-[r:SIMILAR_TO]->(d2:Document {userId: $userId})
+      WHERE d1.docId IN $docIds AND d2.docId IN $docIds
+      RETURN d1.docId AS startNodeId, d2.docId AS endNodeId, r.similarity AS similarity
+      `,
+      { userId, docIds: selectedDocIds },
+    );
 
-      if (topic) {
-        nodes.set(topic.properties.topicId, {
-          id: topic.properties.topicId,
-          type: "Topic",
-          ...topic.properties,
-        });
-      }
-
-      // Add edges
-      const containsRels = record.get("containsRels") || [];
-      const mentionsRels = record.get("mentionsRels") || [];
-      const cooccurrenceRels = record.get("cooccurrenceRels") || [];
-      const similarityRels = record.get("similarityRels") || [];
-      const sameAsRels = record.get("sameAsRels") || [];
-      const docSimilarityRels = record.get("docSimilarityRels") || [];
-      const topicRels = record.get("topicRels") || [];
-
-      containsRels.forEach((rel: any) => {
-        edges.add(JSON.stringify(rel));
+    for (const record of docSimilarityResult.records) {
+      addEdge({
+        type: "DOCUMENT_SIMILAR_TO",
+        startNodeId: record.get("startNodeId"),
+        endNodeId: record.get("endNodeId"),
+        similarity: record.get("similarity"),
       });
+    }
 
-      mentionsRels.forEach((rel: any) => {
-        edges.add(JSON.stringify(rel));
-      });
+    const topicResult = await session.run(
+      `
+      MATCH (t:Topic {userId: $userId})-[r:CATEGORIZES]->(d:Document {userId: $userId})
+      WHERE d.docId IN $docIds
+      RETURN t, d.docId AS docId, r.relevance AS relevance
+      `,
+      { userId, docIds: selectedDocIds },
+    );
 
-      cooccurrenceRels.forEach((rel: any) => {
-        edges.add(JSON.stringify(rel));
+    for (const record of topicResult.records) {
+      const topic = record.get("t").properties;
+      addNode("Topic", "topicId", topic);
+      addEdge({
+        type: "CATEGORIZES",
+        startNodeId: topic.topicId,
+        endNodeId: record.get("docId"),
+        relevance: record.get("relevance"),
       });
-
-      similarityRels.forEach((rel: any) => {
-        edges.add(JSON.stringify(rel));
-      });
-
-      sameAsRels.forEach((rel: any) => {
-        edges.add(JSON.stringify(rel));
-      });
-
-      docSimilarityRels.forEach((rel: any) => {
-        edges.add(JSON.stringify(rel));
-      });
-
-      topicRels.forEach((rel: any) => {
-        edges.add(JSON.stringify(rel));
-      });
-    });
+    }
 
     return {
       nodes: Array.from(nodes.values()),
-      edges: Array.from(edges).map((edge) => JSON.parse(edge as string)),
+      edges: Array.from(edges.values()),
     };
   } catch (error) {
     console.error("Error getting user graph data:", error);

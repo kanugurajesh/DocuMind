@@ -28,7 +28,8 @@ export const POST = withAuth<ChatApiResponse>(async ({ userId, request }) => {
     const chatResponse = await generateChatResponse({
       query: body.query.trim(),
       userId,
-      maxResults: body.maxResults || 10,
+      // Capped: every result is stuffed into the LLM prompt as context
+      maxResults: Math.min(Math.max(Number(body.maxResults) || 10, 1), 50),
       docIds: body.docIds,
     });
 

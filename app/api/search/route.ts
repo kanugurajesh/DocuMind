@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
     const searchResults = await performDocumentSearch({
       query: body.query.trim(),
       userId,
-      maxResults: body.limit || 20,
+      maxResults: Math.min(Math.max(Number(body.limit) || 20, 1), 100),
       minScore: body.minScore || 0.2,
       docIds: body.docIds,
     });

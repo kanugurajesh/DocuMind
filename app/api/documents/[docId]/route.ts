@@ -58,14 +58,37 @@ export async function PATCH(
     const { docId } = await params;
     const updates = await request.json();
 
-    // Only allow certain fields to be updated
-    const allowedUpdates = ["filename", "metadata"];
-    const updateData: any = {};
+    // `filename` is deliberately not editable: it's part of the storage key
+    // (`${userId}/${docId}/${filename}`) that download and delete rebuild, so
+    // renaming it would orphan the stored file. `originalName` is the
+    // user-facing name returned on download and is safe to change.
+    const updateData: Record<string, unknown> = {};
 
-    for (const key of allowedUpdates) {
-      if (updates[key] !== undefined) {
-        updateData[key] = updates[key];
+    if (updates?.originalName !== undefined) {
+      if (
+        typeof updates.originalName !== "string" ||
+        !updates.originalName.trim()
+      ) {
+        return NextResponse.json(
+          { success: false, error: "originalName must be a non-empty string" },
+          { status: 400 },
+        );
       }
+      updateData.originalName = updates.originalName.trim();
+    }
+
+    if (updates?.metadata !== undefined) {
+      if (
+        typeof updates.metadata !== "object" ||
+        updates.metadata === null ||
+        Array.isArray(updates.metadata)
+      ) {
+        return NextResponse.json(
+          { success: false, error: "metadata must be an object" },
+          { status: 400 },
+        );
+      }
+      updateData.metadata = updates.metadata;
     }
 
     if (Object.keys(updateData).length === 0) {

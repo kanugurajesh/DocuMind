@@ -52,9 +52,19 @@ export function GraphVisualization({
     setLoading(true);
 
 
+    // Cytoscape throws on an edge whose source/target node is missing or on a
+    // duplicate element id, which would blank the whole graph — drop those.
+    const nodeIds = new Set(graphData.nodes.map((node) => node.id));
+    const edgesById = new Map<string, (typeof graphData.edges)[number]>();
+    for (const edge of graphData.edges) {
+      if (!nodeIds.has(edge.startNodeId) || !nodeIds.has(edge.endNodeId)) continue;
+      edgesById.set(`${edge.startNodeId}-${edge.endNodeId}-${edge.type}`, edge);
+    }
+    const validEdges = Array.from(edgesById.entries());
+
     // Compute degree for each node so important entities render larger
     const degreeMap = new Map<string, number>();
-    for (const edge of graphData.edges) {
+    for (const [, edge] of validEdges) {
       degreeMap.set(edge.startNodeId, (degreeMap.get(edge.startNodeId) || 0) + 1);
       degreeMap.set(edge.endNodeId, (degreeMap.get(edge.endNodeId) || 0) + 1);
     }
@@ -70,25 +80,16 @@ export function GraphVisualization({
         },
       })),
       // Edges - Now using consistent startNodeId/endNodeId from Neo4j
-      ...graphData.edges.map((edge) => ({
+      ...validEdges.map(([id, edge]) => ({
         data: {
           ...edge,
-          id: `${edge.startNodeId}-${edge.endNodeId}-${edge.type}`,
+          id,
           source: edge.startNodeId,
           target: edge.endNodeId,
           label: edge.type,
         },
       })),
     ];
-
-
-    // Validate edges - check for missing source/target nodes
-    const nodeIds = new Set(graphData.nodes.map(node => node.id));
-    const invalidEdges = graphData.edges.filter(edge =>
-      (!nodeIds.has(edge.startNodeId) || !nodeIds.has(edge.endNodeId))
-    );
-
-
 
     // Initialize Cytoscape
     const cy = cytoscape({
