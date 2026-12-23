@@ -152,8 +152,9 @@ Topic examples: "Technology & Software", "Business & Finance", "Research & Acade
         .filter((topic: ExtractedTopic) => topic.name !== "Untitled Topic");
 
       return topics;
-    } catch (parseError) {
-      console.error("Error parsing topic extraction JSON:", parseError);
+    } catch {
+      // Not the error itself: its message quotes the model's output
+      console.error("Error parsing topic extraction JSON");
       return [];
     }
   } catch (error) {
@@ -261,10 +262,8 @@ export async function processTopicModeling(userId: string): Promise<void> {
           topic.keywords,
           topic.confidence,
         );
-
-        console.log(`Created topic: ${topic.name}`);
       } catch (error) {
-        console.error(`Error creating topic node for ${topic.name}:`, error);
+        console.error(`Error creating topic node ${topic.id}:`, error);
       }
     }
 

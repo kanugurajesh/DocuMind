@@ -203,51 +203,31 @@ export async function insertVectors(vectors: any[]) {
   }
 }
 
-// Delete vectors by document ID
-export async function deleteVectorsByDocId(docId: string, userId: string) {
+// Delete a document's vectors. Throws unless they are gone, because the caller
+// then removes the document record and nothing would point at what is left.
+export async function deleteVectorsByDocId(
+  docId: string,
+  userId: string,
+): Promise<void> {
+  const client = getQdrantClient();
+
   try {
-    console.log(`🗑️ Attempting to delete vectors for document: ${docId}, user: ${userId}`);
-
-    const client = getQdrantClient();
-
-    const response = await client.delete(COLLECTION_NAME, {
+    await client.delete(COLLECTION_NAME, {
+      wait: true, // otherwise Qdrant replies before deleting anything
       filter: {
         must: [
-          {
-            key: "docId",
-            match: {
-              value: docId,
-            },
-          },
-          {
-            key: "userId",
-            match: {
-              value: userId,
-            },
-          },
+          { key: "docId", match: { value: docId } },
+          { key: "userId", match: { value: userId } },
         ],
       },
     });
-
-    console.log("✅ Successfully deleted vectors for document:", docId);
-    return response;
   } catch (error) {
-    console.error(`❌ Error deleting vectors for document ${docId}:`, error);
-
-    if (error instanceof Error) {
-      // Collection doesn't exist yet — nothing to delete, treat as success
-      if ((error as any)?.status === 404 || error.message === 'Not Found') {
-        console.warn("⚠️ Qdrant collection not found, skipping deletion (no vectors exist yet)");
-        return { status: 'skipped', reason: 'collection_not_found' };
-      }
-      // Connection errors — degrade gracefully
-      if (error.message.includes('ENOTFOUND') || error.message.includes('fetch failed')) {
-        console.error("🌐 Qdrant connection failed - instance may be unreachable");
-        console.warn("⚠️ Skipping vector deletion due to connection issues");
-        return { status: 'skipped', reason: 'connection_failed' };
-      }
+    // No collection means nothing was ever stored. Ask Qdrant to confirm it: a
+    // wrong URL or a proxy in front of a stopped server also answers 404.
+    if ((error as { status?: number })?.status === 404) {
+      const { exists } = await client.collectionExists(COLLECTION_NAME);
+      if (!exists) return;
     }
-
     throw error;
   }
 }

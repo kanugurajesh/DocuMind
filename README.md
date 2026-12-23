@@ -133,7 +133,7 @@ Each store has one job:
 | **Qdrant** | Chunk text and embeddings | Vector search filtered by user inside the query |
 | **Neo4j** | Documents, chunks, entities, topics and their links | Following connections across documents |
 
-A chunk has the same ID in Qdrant and Neo4j, so a search result and a graph node can be matched. Deleting a document clears its vectors, file and graph first and its MongoDB record last. If removing the file or graph fails, the document stays listed so it can be deleted again.
+A chunk has the same ID in Qdrant and Neo4j, so a search result and a graph node can be matched. Deleting a document clears its vectors, file and graph first and its MongoDB record last. If any of those fails, the document stays listed so it can be deleted again.
 
 ### From upload to searchable
 

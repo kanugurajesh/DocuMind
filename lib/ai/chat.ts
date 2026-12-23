@@ -118,12 +118,11 @@ async function performSemanticSearch({
     }
 
     // Transform results to SearchResult format
-    const searchResults: SearchResult[] = qdrantResults.map((result, index) => {
+    const searchResults = qdrantResults.flatMap((result, index) => {
       const payload = result.payload || {};
-      const docInfo = docMap.get(payload.docId) || {
-        filename: "Unknown Document",
-        uploadedAt: new Date(),
-      };
+      const docInfo = docMap.get(payload.docId);
+      // No record means the document was deleted, so its text must not be used
+      if (!docInfo) return [];
 
       return {
         chunkId: result.id?.toString() || `result_${index}`,

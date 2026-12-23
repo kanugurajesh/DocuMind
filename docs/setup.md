@@ -373,6 +373,13 @@ If you encounter `ENOTFOUND` or `fetch failed` errors with Qdrant:
 3. **Cloud mode issues** — check that `QDRANT_URL` and `QDRANT_API_KEY` are correct and the cluster is running at [cloud.qdrant.io](https://cloud.qdrant.io)
 4. **After changing `QDRANT_MODE`**, restart the dev server — the client is initialized once per process
 
+If chat or search quotes a document you deleted, or you deleted documents while Qdrant was down in an older version, check for leftover vectors:
+
+```bash
+npm run vectors:orphans              # list them
+npm run vectors:orphans -- --delete  # remove them
+```
+
 ### Neo4j Connection Errors
 
 If you encounter connection errors with Neo4j:

@@ -95,13 +95,8 @@ export async function DELETE(request: NextRequest) {
     }
 
     try {
-      // Delete vectors from Qdrant first (may fail due to connection issues)
-      const qdrantResult = await deleteVectorsByDocId(docId, userId);
-      const qdrantSkipped = qdrantResult?.status === 'skipped';
-
-      if (qdrantSkipped) {
-        console.warn("⚠️ Qdrant vector deletion skipped due to connection issues");
-      }
+      // Vectors first: they are what search and chat read
+      await deleteVectorsByDocId(docId, userId);
 
       // Delete the stored file and graph in parallel
       await Promise.all([
@@ -114,20 +109,13 @@ export async function DELETE(request: NextRequest) {
       // being orphaned with no record pointing at them
       await documentsCollection.deleteOne({ docId, userId });
 
-      const message = qdrantSkipped
-        ? "Document deleted successfully (vector deletion skipped due to Qdrant connection issues)"
-        : "Document deleted successfully";
-
       return NextResponse.json({
         success: true,
-        message,
-        warnings: qdrantSkipped ? ["Qdrant vector deletion was skipped"] : [],
+        message: "Document deleted successfully",
       });
     } catch (deleteError) {
       console.error("Error during document deletion:", deleteError);
 
-      // If deletion fails, we should log this for manual cleanup
-      // In production, you might want to implement a cleanup job
       return NextResponse.json(
         {
           success: false,

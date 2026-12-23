@@ -9,9 +9,10 @@
     "format": "biome format --write",
     "build": "next build",
     "vercel-build": "next build",
-    "test": "node --import tsx --test eval/metrics.test.ts lib/ai/client.test.ts lib/ai/complete.test.ts lib/ai/entities.test.ts lib/ai/processing.test.ts lib/chat-events.test.ts lib/citations.test.ts lib/graph-view.test.ts",
+    "test": "node --import tsx --test eval/metrics.test.ts lib/ai/client.test.ts lib/ai/complete.test.ts lib/ai/entities.test.ts lib/ai/processing.test.ts lib/chat-events.test.ts lib/citations.test.ts lib/db/qdrant.test.ts lib/graph-view.test.ts",
     "eval": "node --env-file-if-exists=.env.local --import tsx eval/run.ts",
     "eval:agent": "node --env-file-if-exists=.env.local --import tsx eval/agent.ts",
+    "vectors:orphans": "node --env-file-if-exists=.env.local --import tsx scripts/orphan-vectors.ts",
     "docker:up": "node scripts/docker-services.js up",
     "docker:down": "node scripts/docker-services.js down"
   },

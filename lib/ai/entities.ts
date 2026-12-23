@@ -164,14 +164,19 @@ Return only valid JSON, no additional text.
 
 // Parse a JSON object from model output, tolerating Markdown code fences or
 // stray text around it (some local models ignore JSON mode)
-function parseJsonObject(content: string): any {
+export function parseJsonObject(content: string): any {
   try {
     return JSON.parse(content);
   } catch {
     const start = content.indexOf("{");
     const end = content.lastIndexOf("}");
     if (start === -1 || end <= start) throw new Error("No JSON object found");
-    return JSON.parse(content.slice(start, end + 1));
+    try {
+      return JSON.parse(content.slice(start, end + 1));
+    } catch {
+      // The parser's own message quotes the text, and this error gets logged
+      throw new Error("The model returned invalid JSON");
+    }
   }
 }
 
@@ -228,9 +233,6 @@ export async function processChunkEntities(
           chunk.text.toLowerCase().includes(name),
         );
 
-        console.log(
-          `🏗️ Creating entity node: ${entity.name} (${entity.category})`,
-        );
         await createEntityNode(
           entity.id,
           (sources.length > 0 ? sources : [chunks[0]]).map(({ id }) => id),
@@ -242,10 +244,7 @@ export async function processChunkEntities(
 
         processedEntities.push(entity);
       } catch (error) {
-        console.error(
-          `❌ Error creating entity node for ${entity.name}:`,
-          error,
-        );
+        console.error(`❌ Error creating entity node ${entity.id}:`, error);
       }
     }
 
@@ -357,14 +356,6 @@ export async function processDocumentEntities(
 ): Promise<ExtractedEntity[]> {
   console.log(
     `🔍 Starting entity extraction for document ${docId} with ${chunks.length} chunks`,
-  );
-  console.log(
-    `📋 Chunk details:`,
-    chunks.map((c) => ({
-      id: c.id,
-      textLength: c.text.length,
-      textPreview: `${c.text.substring(0, 100)}...`,
-    })),
   );
   console.log(`👤 Processing for user: ${userId}`);
   console.log(`📄 Document ID: ${docId}`);
