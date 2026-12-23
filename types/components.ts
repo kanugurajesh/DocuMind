@@ -12,6 +12,7 @@ export interface DocumentListProps {
   onDocumentDelete: (docId: string) => void;
   onDocumentSelect?: (document: Document) => void;
   onUploadClick?: () => void;
+  onSamplesDone?: (succeeded: boolean) => void;
   loading?: boolean;
 }
 
@@ -35,6 +36,7 @@ export interface ChatInterfaceProps {
   onRetry: (messageId: string) => void;
   messages: ChatMessage[];
   documents: Document[] | null; // null until loaded
+  onSamplesDone: () => void;
   loading?: boolean;
 }
 

@@ -6,12 +6,14 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { DocumentListProps } from "@/types";
 import { DocumentCard } from "./DocumentCard";
+import { SampleDocumentsButton } from "./SampleDocumentsButton";
 
 export function DocumentList({
   documents,
   onDocumentDelete,
   onDocumentSelect,
   onUploadClick,
+  onSamplesDone,
   loading = false,
 }: DocumentListProps) {
   if (loading) {
@@ -54,10 +56,13 @@ export function DocumentList({
           Upload a document and it'll be indexed, searchable, and ready to
           answer questions within a minute.
         </p>
-        <Button onClick={onUploadClick} className="gap-2">
-          <Upload className="h-4 w-4" />
-          Upload a document
-        </Button>
+        <div className="flex flex-wrap justify-center gap-3">
+          <Button onClick={onUploadClick}>
+            <Upload />
+            Upload a document
+          </Button>
+          {onSamplesDone && <SampleDocumentsButton onDone={onSamplesDone} />}
+        </div>
       </div>
     );
   }

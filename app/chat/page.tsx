@@ -9,6 +9,7 @@ import { AppLayout } from "@/components/layout/app-layout";
 import { Button } from "@/components/ui/button";
 import { useAuthUser } from "@/lib/auth/client";
 import { askDocuments, SessionEndedError } from "@/lib/chat-stream";
+import { isBeingProcessed } from "@/lib/utils";
 import type { ChatMessage, Document } from "@/types";
 
 export default function ChatPage() {
@@ -33,6 +34,15 @@ export default function ChatPage() {
   useEffect(() => {
     if (userId) loadDocuments();
   }, [userId, loadDocuments]);
+
+  // Keep checking on documents that are still being read
+  const waiting =
+    messages.length === 0 && (documents ?? []).some(isBeingProcessed);
+  useEffect(() => {
+    if (!waiting) return;
+    const interval = setInterval(loadDocuments, 3000);
+    return () => clearInterval(interval);
+  }, [waiting, loadDocuments]);
 
   useEffect(() => () => requestRef.current?.abort(), []);
 
@@ -198,6 +208,7 @@ export default function ChatPage() {
             onRetry={handleRetry}
             messages={messages}
             documents={documents}
+            onSamplesDone={loadDocuments}
             loading={loading}
           />
         </div>

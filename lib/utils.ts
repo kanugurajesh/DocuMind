@@ -8,6 +8,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { twMerge } from "tailwind-merge";
+import type { Document } from "@/types";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -34,6 +35,13 @@ export function formatDate(date: Date): string {
     hour: "2-digit",
     minute: "2-digit",
   }).format(new Date(date));
+}
+
+export function isBeingProcessed(document: Document): boolean {
+  return (
+    document.processingStatus === "pending" ||
+    document.processingStatus === "processing"
+  );
 }
 
 export function getStatusVariant(

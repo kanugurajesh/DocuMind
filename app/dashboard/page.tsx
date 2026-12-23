@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { DocumentList } from "@/components/documents/DocumentList";
 import { DocumentSearch } from "@/components/documents/DocumentSearch";
@@ -35,6 +36,7 @@ import type { Document, SearchResult } from "@/types";
 
 export default function DashboardPage() {
   const { user, isLoaded } = useAuthUser();
+  const router = useRouter();
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
   const [showUpload, setShowUpload] = useState(false);
@@ -421,6 +423,9 @@ export default function DashboardPage() {
                     documents={currentPageItems as Document[]}
                     onDocumentDelete={handleDocumentDelete}
                     onUploadClick={() => setShowUpload(true)}
+                    onSamplesDone={(succeeded) =>
+                      succeeded ? router.push("/chat") : fetchDocuments(false)
+                    }
                     loading={false}
                   />
                 )}

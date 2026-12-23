@@ -83,7 +83,7 @@ npm run docker:up   # MongoDB, Qdrant, Neo4j and MinIO
 npm run dev         # http://localhost:3000
 ```
 
-Create an account, upload the four files in [`examples/`](examples), and try:
+Create an account, click **Try with sample documents** to add the four files in [`public/examples/`](public/examples), and try:
 
 - *How much did the flood barrier cost in the town where the festival's lantern kits are made?*
 - *Who coordinates the festival volunteers?*
@@ -247,7 +247,7 @@ lib/
   auth/         One interface over Auth.js and Clerk
   storage/      MinIO and S3
 eval/           Datasets, metrics, runners and saved results
-examples/       Sample documents to try
+public/         Static files, with the sample documents in examples/
 docs/           Setup guide
 ```
 
