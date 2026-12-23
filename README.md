@@ -9,7 +9,7 @@
 [![Qdrant](https://img.shields.io/badge/Qdrant-vectors-DC244C.svg)](https://qdrant.tech/)
 [![Neo4j](https://img.shields.io/badge/Neo4j-graph-008CC1.svg)](https://neo4j.com/)
 [![LLM](https://img.shields.io/badge/LLM-Gemini%20%2F%20Ollama-412991.svg)](#one-client-two-providers)
-[![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![License](https://img.shields.io/badge/License-Apache%202.0-green.svg)](LICENSE)
 
 [Results](#results) · [Quick start](#quick-start) · [Architecture](#architecture) · [Evaluation](eval/README.md) · [Setup guide](docs/setup.md)
 
@@ -268,4 +268,8 @@ docs/           Setup guide
 
 ## License
 
-[MIT](LICENSE) © Kanugu Rajesh
+Copyright 2025-2026 Kanugu Rajesh. Licensed under the [Apache License 2.0](LICENSE).
+
+You may use, change and share this project, including commercially. If you redistribute it or something built from it, keep the license, the copyright notices and the credit in [NOTICE](NOTICE), and state what you changed.
+
+The evaluation questions in `eval/results` come from SQuAD 2.0 (CC BY-SA 4.0) and MuSiQue (CC BY 4.0) and keep those licenses. Both are credited in [eval/README.md](eval/README.md).
