@@ -85,9 +85,13 @@ export async function checkDatabaseHealth() {
   }
 
   try {
-    // Check AI provider (local Ollama or OpenAI, depending on AI_MODE)
-    const { getOpenAIClient } = await import("../ai/client");
-    await getOpenAIClient().models.list();
+    // Check both AI backends: chat (CHAT_PROVIDER) and embeddings
+    // (EMBEDDING_PROVIDER); both fall back to AI_MODE
+    const { getChatClient, getEmbeddingClient } = await import("../ai/client");
+    await Promise.all([
+      getChatClient().models.list(),
+      getEmbeddingClient().models.list(),
+    ]);
     status.ai = true;
   } catch (error) {
     console.error("AI provider health check failed:", error);

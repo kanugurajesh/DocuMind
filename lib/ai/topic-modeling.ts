@@ -5,7 +5,7 @@ import {
   createTopicNode,
   getUserDocuments,
 } from "../db/neo4j";
-import { getChatModel, getOpenAIClient } from "./client";
+import { chatOptions, getChatClient, getChatModel } from "./client";
 
 export interface ExtractedTopic {
   id: string;
@@ -117,7 +117,7 @@ Guidelines:
 Topic examples: "Technology & Software", "Business & Finance", "Research & Academic", "Legal Documents", "Marketing & Communications", etc.
     `;
 
-    const response = await getOpenAIClient().chat.completions.create({
+    const response = await getChatClient().chat.completions.create({
       model: getChatModel(),
       messages: [
         {
@@ -125,13 +125,12 @@ Topic examples: "Technology & Software", "Business & Finance", "Research & Acade
           content: prompt,
         },
       ],
-      temperature: 0.3,
-      max_tokens: 1500,
+      ...chatOptions(1500, 0.3),
     });
 
     const content = response.choices[0]?.message?.content;
     if (!content) {
-      throw new Error("No response from OpenAI");
+      throw new Error("No response from the chat model");
     }
 
     try {

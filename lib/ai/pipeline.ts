@@ -7,7 +7,12 @@ import {
   processCrossDocumentEntityResolution,
   processDocumentEntities,
 } from "./entities";
-import { chunkText, extractTextFromFile, preprocessText } from "./processing";
+import {
+  chunkText,
+  DEFAULT_CHUNK_SIZE,
+  extractTextFromFile,
+  preprocessText,
+} from "./processing";
 
 export interface ProcessingResult {
   success: boolean;
@@ -41,7 +46,7 @@ export async function processDocument(
     // Step 2: Preprocess and chunk the text
     console.log("Step 2: Chunking text...");
     const preprocessedText = preprocessText(extractedContent.text);
-    const chunkSize = Number(process.env.MAX_CHUNK_SIZE) || 500;
+    const chunkSize = Number(process.env.MAX_CHUNK_SIZE) || DEFAULT_CHUNK_SIZE;
     const chunks = chunkText(preprocessedText, chunkSize, 50);
 
     if (chunks.length === 0) {

@@ -1,7 +1,7 @@
 import type { ChatResponse, SearchResult } from "@/types";
 import { getDocumentsCollection } from "../db/mongodb";
 import { searchVectors } from "../db/qdrant";
-import { getChatModel, getOpenAIClient } from "./client";
+import { generateGroundedAnswer } from "./answer";
 import { generateQueryEmbedding } from "./embeddings";
 
 export interface ChatContext {
@@ -136,52 +136,13 @@ async function generateAnswerWithContext(
   searchResults: SearchResult[],
 ): Promise<{ answer: string; confidence: number }> {
   try {
-    // Prepare context from search results
-    const contextChunks = searchResults
-      .map(
-        (result, index) =>
-          `[Source ${index + 1} - ${result.document.filename}]:\n${result.text}`,
-      )
-      .join("\n\n");
-
-    const prompt = `
-You are an intelligent document assistant. Answer the user's question based on the provided context from their documents.
-
-Context from documents:
-${contextChunks}
-
-User Question: ${query}
-
-Instructions:
-- Answer the question based ONLY on the provided context
-- If the context doesn't contain enough information to answer the question, say so clearly
-- Cite specific sources when making claims (e.g., "According to [Source 1]...")
-- Be concise but thorough
-- If you're uncertain about something, express that uncertainty
-- Don't make assumptions beyond what's stated in the context
-
-Answer:`;
-
-    const response = await getOpenAIClient().chat.completions.create({
-      model: getChatModel(),
-      messages: [
-        {
-          role: "system",
-          content:
-            "You are a helpful assistant that answers questions based on provided document context. Always cite your sources and be truthful about the limitations of your knowledge.",
-        },
-        {
-          role: "user",
-          content: prompt,
-        },
-      ],
-      temperature: 0.3, // Low temperature for factual responses
-      max_tokens: 1000,
-    });
-
-    const answer =
-      response.choices[0]?.message?.content ||
-      "I was unable to generate an answer.";
+    const { answer } = await generateGroundedAnswer(
+      query,
+      searchResults.map((result) => ({
+        filename: result.document.filename,
+        text: result.text,
+      })),
+    );
 
     // Calculate confidence based on search result scores and answer length
     const avgScore =

@@ -1,37 +1,85 @@
-import { getEmbeddingModel, getOpenAIClient } from "./client";
+import {
+  getEmbeddingClient,
+  getEmbeddingModel,
+  getEmbeddingProvider,
+} from "./client";
+
+type EmbeddingTask = "document" | "query";
+
+// nomic-embed-text is trained with task prefixes: stored passages and search
+// queries are meant to be embedded differently. EMBEDDING_TASK_PREFIXES turns
+// this on; vectors made with and without prefixes should not be mixed.
+function withTaskPrefix(text: string, task: EmbeddingTask): string {
+  const trimmed = text.trim();
+  if (
+    process.env.EMBEDDING_TASK_PREFIXES !== "true" ||
+    !getEmbeddingModel().startsWith("nomic-embed-text")
+  ) {
+    return trimmed;
+  }
+  return `${task === "query" ? "search_query" : "search_document"}: ${trimmed}`;
+}
+
+async function embedBatch(
+  texts: string[],
+  task: EmbeddingTask,
+): Promise<number[][]> {
+  const expected = Number(process.env.EMBEDDING_DIMENSIONS) || undefined;
+  const response = await getEmbeddingClient().embeddings.create({
+    model: getEmbeddingModel(),
+    input: texts.map((text) => withTaskPrefix(text, task)),
+    // The SDK otherwise asks for base64 and decodes whatever comes back, which
+    // corrupts vectors from compatible servers that ignore the parameter
+    encoding_format: "float",
+    // Gemini defaults to 3072 dimensions but can return shorter vectors
+    ...(getEmbeddingProvider() === "gemini" && expected
+      ? { dimensions: expected }
+      : {}),
+  });
+
+  const embeddings = response.data.map((item) => item.embedding);
+  if (embeddings.length !== texts.length) {
+    throw new Error(
+      `Expected ${texts.length} embeddings but received ${embeddings.length}`,
+    );
+  }
+  const actual = embeddings[0]?.length;
+  if (expected && actual !== expected) {
+    throw new Error(
+      `${getEmbeddingModel()} returned ${actual}-dimension vectors but EMBEDDING_DIMENSIONS is ${expected}`,
+    );
+  }
+  return embeddings;
+}
 
 // Generate embeddings for text
-export async function generateEmbedding(text: string): Promise<number[]> {
+export async function generateEmbedding(
+  text: string,
+  task: EmbeddingTask = "document",
+): Promise<number[]> {
   try {
-    const response = await getOpenAIClient().embeddings.create({
-      model: getEmbeddingModel(),
-      input: text.trim(),
-    });
-
-    return response.data[0].embedding;
+    const [embedding] = await embedBatch([text], task);
+    return embedding;
   } catch (error) {
     console.error("Error generating embedding:", error);
-    throw new Error("Failed to generate embedding");
+    throw new Error("Failed to generate embedding", { cause: error });
   }
 }
 
 // Generate embeddings for multiple texts in batch
-export async function generateEmbeddings(texts: string[]): Promise<number[][]> {
+export async function generateEmbeddings(
+  texts: string[],
+  task: EmbeddingTask = "document",
+): Promise<number[][]> {
   try {
-    // OpenAI has input limits, so we need to batch the requests
-    const batchSize = 100; // Safe batch size for embeddings API
+    // Embedding APIs have input limits, so we need to batch the requests
+    const batchSize = 100;
     const embeddings: number[][] = [];
 
     for (let i = 0; i < texts.length; i += batchSize) {
-      const batch = texts.slice(i, i + batchSize);
-
-      const response = await getOpenAIClient().embeddings.create({
-        model: getEmbeddingModel(),
-        input: batch.map((text) => text.trim()),
-      });
-
-      const batchEmbeddings = response.data.map((item) => item.embedding);
-      embeddings.push(...batchEmbeddings);
+      embeddings.push(
+        ...(await embedBatch(texts.slice(i, i + batchSize), task)),
+      );
 
       // Small delay between batches to respect rate limits
       if (i + batchSize < texts.length) {
@@ -42,13 +90,13 @@ export async function generateEmbeddings(texts: string[]): Promise<number[][]> {
     return embeddings;
   } catch (error) {
     console.error("Error generating embeddings:", error);
-    throw new Error("Failed to generate embeddings");
+    throw new Error("Failed to generate embeddings", { cause: error });
   }
 }
 
 // Generate embedding for search queries
 export async function generateQueryEmbedding(query: string): Promise<number[]> {
-  return generateEmbedding(query);
+  return generateEmbedding(query, "query");
 }
 
 // Calculate cosine similarity between two vectors

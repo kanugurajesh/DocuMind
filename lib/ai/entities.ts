@@ -7,7 +7,8 @@ import {
   getEntityCooccurrences,
   getUserEntities,
 } from "../db/neo4j";
-import { getChatModel, getOpenAIClient } from "./client";
+import { chatOptions, getChatClient, getChatModel } from "./client";
+import { groupChunks } from "./processing";
 
 export interface ExtractedEntity {
   id: string;
@@ -72,7 +73,7 @@ Guidelines:
 Return only valid JSON, no additional text.
     `;
 
-    const response = await getOpenAIClient().chat.completions.create({
+    const response = await getChatClient().chat.completions.create({
       model: getChatModel(),
       messages: [
         {
@@ -80,16 +81,15 @@ Return only valid JSON, no additional text.
           content: prompt,
         },
       ],
-      temperature: 0.1, // Low temperature for consistent extraction
-      max_tokens: 1500,
-      // JSON mode (honoured by OpenAI and Ollama) stops the model wrapping the
+      ...chatOptions(1500, 0.1), // Low temperature for consistent extraction
+      // JSON mode (honoured by OpenAI, Gemini and Ollama) stops the model wrapping the
       // object in prose or Markdown fences, which made JSON.parse fail
       response_format: { type: "json_object" },
     });
 
     const content = response.choices[0]?.message?.content;
     if (!content) {
-      throw new Error("No response from OpenAI");
+      throw new Error("No response from the chat model");
     }
 
     try {
@@ -172,13 +172,15 @@ function validateCategory(category: string): ExtractedEntity["category"] {
     : "OTHER";
 }
 
-// Process entities for a document chunk
+// Process entities for a group of neighbouring document chunks
 export async function processChunkEntities(
-  chunkId: string,
-  chunkText: string,
+  chunks: Array<{ id: string; text: string }>,
   docId: string,
   userId: string,
 ): Promise<ExtractedEntity[]> {
+  const chunkId = chunks[0].id;
+  const chunkText = chunks.map((chunk) => chunk.text).join(" ");
+
   try {
     // Skip very short text chunks
     if (chunkText.length < 50) {
@@ -202,13 +204,18 @@ export async function processChunkEntities(
     for (const entity of result.entities) {
       try {
         const entityId = `${docId}_${entity.id}`;
+        // Link the entity to the chunk in the group that names it
+        const name = entity.name.toLowerCase();
+        const source =
+          chunks.find((chunk) => chunk.text.toLowerCase().includes(name)) ??
+          chunks[0];
 
         console.log(
           `🏗️ Creating entity node: ${entity.name} (${entity.category})`,
         );
         await createEntityNode(
           entityId,
-          chunkId,
+          source.id,
           userId,
           entity.name,
           entity.category,
@@ -341,17 +348,18 @@ export async function processDocumentEntities(
 
   const allEntities: ExtractedEntity[] = [];
 
-  // Process chunks in smaller batches to avoid rate limits
+  // One LLM call per group of chunks, in small batches to avoid rate limits
+  const groups = groupChunks(chunks);
   const batchSize = 3; // Conservative batch size for entity extraction
 
-  for (let i = 0; i < chunks.length; i += batchSize) {
-    const batch = chunks.slice(i, i + batchSize);
+  for (let i = 0; i < groups.length; i += batchSize) {
+    const batch = groups.slice(i, i + batchSize);
     console.log(
-      `📦 Processing entity batch ${Math.floor(i / batchSize) + 1}/${Math.ceil(chunks.length / batchSize)} (chunks ${i}-${Math.min(i + batchSize - 1, chunks.length - 1)})`,
+      `📦 Processing entity batch ${Math.floor(i / batchSize) + 1}/${Math.ceil(groups.length / batchSize)} (groups ${i}-${Math.min(i + batchSize - 1, groups.length - 1)})`,
     );
 
-    const batchPromises = batch.map((chunk) =>
-      processChunkEntities(chunk.id, chunk.text, docId, userId),
+    const batchPromises = batch.map((group) =>
+      processChunkEntities(group, docId, userId),
     );
 
     try {
@@ -364,7 +372,7 @@ export async function processDocumentEntities(
       );
 
       // Small delay between batches to respect rate limits
-      if (i + batchSize < chunks.length) {
+      if (i + batchSize < groups.length) {
         await new Promise((resolve) => setTimeout(resolve, 1000)); // 1 second delay
       }
     } catch (error) {

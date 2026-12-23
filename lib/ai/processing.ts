@@ -144,9 +144,13 @@ export interface TextChunk {
   metadata?: Record<string, any>;
 }
 
+// 150 words, not more: small chunks rank the right passage higher, and ten of
+// them fit a local model's context window (measured in eval/README.md)
+export const DEFAULT_CHUNK_SIZE = 150;
+
 export function chunkText(
   text: string,
-  chunkSize: number = 500,
+  chunkSize: number = DEFAULT_CHUNK_SIZE,
   overlap: number = 50,
 ): TextChunk[] {
   const chunks: TextChunk[] = [];
@@ -201,6 +205,31 @@ export function chunkText(
   }
 
   return chunks;
+}
+
+// Merge neighbouring chunks into groups of at most maxWords. Search wants small
+// chunks, but entity extraction makes one LLM call per piece of text and works
+// better with more context, so it runs on groups instead.
+export function groupChunks<T extends { text: string }>(
+  chunks: T[],
+  maxWords: number = 600,
+): T[][] {
+  const groups: T[][] = [];
+  let groupWords = 0;
+
+  for (const chunk of chunks) {
+    const words = countWords(chunk.text);
+    const current = groups[groups.length - 1];
+    if (current && groupWords + words <= maxWords) {
+      current.push(chunk);
+      groupWords += words;
+    } else {
+      groups.push([chunk]);
+      groupWords = words;
+    }
+  }
+
+  return groups;
 }
 
 // Clean and preprocess text
