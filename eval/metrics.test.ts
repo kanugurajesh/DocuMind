@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { isAbstention } from "../lib/ai/abstention";
 import {
   citedSources,
   containsAnswer,
   firstRelevantRank,
-  isAbstention,
   meanReciprocalRank,
   percentile,
   recallAt,
+  signTest,
 } from "./metrics";
 
 test("containsAnswer ignores case, punctuation and articles", () => {
@@ -63,4 +64,12 @@ test("isAbstention separates refusals from answers", () => {
 test("percentile uses the nearest rank", () => {
   assert.equal(percentile([4, 1, 3, 2], 0.5), 2);
   assert.equal(percentile([4, 1, 3, 2], 0.95), 4);
+});
+
+test("signTest gives exact two-sided p-values", () => {
+  assert.equal(signTest(0, 0), 1);
+  assert.equal(signTest(5, 5), 1);
+  assert.equal(signTest(6, 0), 2 / 64);
+  assert.equal(signTest(1, 9), signTest(9, 1));
+  assert.ok(Math.abs(signTest(9, 1) - 22 / 1024) < 1e-12);
 });

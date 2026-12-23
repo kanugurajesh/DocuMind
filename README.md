@@ -96,9 +96,12 @@ flowchart TD
     A["User question"] -->|"embedded with the ingestion-time model"| B["Query embedding"]
     B --> C[("Qdrant ANN search<br/>filtered to userId (+ docId)<br/>score ≥ 0.2, top-k = 10")]
     C --> D["Prompt assembly<br/>numbered, source-labeled context blocks<br/>'[Source 1 - filename.pdf]: chunk text'"]
-    D -->|"temperature 0.3"| E["LLM completion<br/>answers only from context, cites sources,<br/>admits when context is insufficient"]
+    D --> E["LLM completion<br/>answers only from context, cites sources,<br/>admits when context is insufficient"]
+    E -->|"Gemini only: a fact is missing<br/>up to 6 rounds, top-k = 5"| B
     E --> F["Answer + ranked sources + confidence score<br/>0.8 × avg retrieval score + 0.2 if answer > 50 chars, capped at 1.0"]
 ```
+
+**Agent loop.** With Gemini, the model gets a `search_documents` tool and can search again before answering (`lib/ai/agent.ts`), for questions such as "where is the company X worked for based?" that chain several facts. The chat shows the searches it ran. In the [evaluation](eval/README.md#experiment-does-an-agent-help) this raised correct answers on multi-step questions from 40% to 59% and left simple questions unchanged at 92%, although one larger search reached 55% for half the tokens; a knowledge-graph lookup tool was tested too and left out because it added nothing measurable. Ollama answers from the first search, since longer prompts overflow its default context window.
 
 The user-scoping filter is applied **inside the Qdrant query** (`lib/db/qdrant.ts :: searchVectors`) via a payload-indexed `must` clause on `userId`, not as a post-fetch filter in application code — one user's documents are never in another user's candidate set, even before a similarity score is computed. See `lib/ai/chat.ts` for the full retrieval → prompt → generation flow.
 
@@ -629,6 +632,7 @@ documind/
 ├── lib/                          # Utilities and configurations
 │   ├── ai/                       # AI processing modules
 │   │   ├── answer.ts             # Prompt and answer generation (shared with eval)
+│   │   ├── agent.ts              # Tool-using answer loop (Gemini)
 │   │   ├── chat.ts               # Chat functionality
 │   │   ├── client.ts             # AI provider selection (Ollama, Gemini)
 │   │   ├── embeddings.ts         # Vector embeddings
@@ -668,7 +672,7 @@ Note that clustering entities, comparing documents and extracting topics are col
 
 ## 🔍 Search & Q&A System
 
-Covered in full in **AI Systems Deep Dive → Retrieval-Augmented Generation (RAG) pipeline** above — retrieval is a straight Qdrant vector search scoped to the asking user, with Neo4j powering a *separate* graph-exploration experience rather than feeding the chat prompt directly.
+Covered in full in **AI Systems Deep Dive → Retrieval-Augmented Generation (RAG) pipeline** above — retrieval is Qdrant vector search scoped to the asking user, repeated by the model when a fact is missing (Gemini only), with Neo4j powering a *separate* graph-exploration experience rather than feeding the chat prompt directly.
 
 ### Knowledge Graph Exploration
 

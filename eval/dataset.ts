@@ -50,7 +50,7 @@ function sha256(value: string | Buffer): string {
 }
 
 // Ordering by hash gives a fixed pseudo-random sample without cherry-picking
-function byHash<T>(items: T[], key: (item: T) => string): T[] {
+export function byHash<T>(items: T[], key: (item: T) => string): T[] {
   return items
     .map((item) => ({ item, hash: sha256(key(item)) }))
     .sort((a, b) => (a.hash < b.hash ? -1 : 1))
