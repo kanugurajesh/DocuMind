@@ -1,7 +1,7 @@
 import type { ChatResponse, SearchResult } from "@/types";
 import { getDocumentsCollection } from "../db/mongodb";
 import { searchVectors } from "../db/qdrant";
-import { answerWithAgent } from "./agent";
+import { type AgentProgress, answerWithAgent } from "./agent";
 import { generateGroundedAnswer } from "./answer";
 import { getChatProvider } from "./client";
 import { generateQueryEmbedding } from "./embeddings";
@@ -20,6 +20,7 @@ export interface ChatContext {
 // Main chat function that combines search and LLM reasoning
 export async function generateChatResponse(
   context: ChatContext,
+  progress?: AgentProgress,
 ): Promise<ChatResponse> {
   try {
     // Step 1: Generate embedding for the user query
@@ -47,12 +48,13 @@ export async function generateChatResponse(
     // when a question chains several facts (see eval/README.md). Ollama answers
     // from the first search: longer prompts overflow its default context window.
     if (getChatProvider() === "gemini") {
-      return await generateAgentAnswer(context, searchResults);
+      return await generateAgentAnswer(context, searchResults, progress);
     }
 
     const llmResponse = await generateAnswerWithContext(
       context.query,
       searchResults,
+      progress?.onDraft,
     );
 
     return {
@@ -136,8 +138,10 @@ async function performSemanticSearch({
 
     return searchResults;
   } catch (error) {
-    console.error("Error performing semantic search:", error);
-    return [];
+    // No collection yet means nothing has been uploaded. Anything else is an
+    // outage, which must not be reported as "not in your documents".
+    if ((error as { status?: number })?.status === 404) return [];
+    throw error;
   }
 }
 
@@ -145,6 +149,7 @@ async function performSemanticSearch({
 async function generateAgentAnswer(
   context: ChatContext,
   firstResults: SearchResult[],
+  progress?: AgentProgress,
 ): Promise<ChatResponse> {
   // The agent only sees filename and text; keep the full results to show later
   const found = new Map<string, SearchResult>();
@@ -171,6 +176,7 @@ async function generateAgentAnswer(
         ),
     },
     toSources(firstResults),
+    progress,
   );
 
   return {
@@ -196,6 +202,7 @@ function calculateConfidence(answer: string, results: SearchResult[]): number {
 async function generateAnswerWithContext(
   query: string,
   searchResults: SearchResult[],
+  onDraft?: AgentProgress["onDraft"],
 ): Promise<{ answer: string; confidence: number }> {
   try {
     const { answer } = await generateGroundedAnswer(
@@ -204,6 +211,7 @@ async function generateAnswerWithContext(
         filename: result.document.filename,
         text: result.text,
       })),
+      onDraft,
     );
 
     return { answer, confidence: calculateConfidence(answer, searchResults) };

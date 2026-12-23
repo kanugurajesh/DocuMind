@@ -1,5 +1,4 @@
 import type {
-  ChatResponse,
   Document,
   GraphData,
   SearchResult,
@@ -44,12 +43,6 @@ export interface ChatRequest {
   conversationId?: string;
   maxResults?: number;
   docIds?: string[];
-}
-
-export interface ChatApiResponse {
-  success: boolean;
-  data?: ChatResponse;
-  error?: string;
 }
 
 // Search API Types

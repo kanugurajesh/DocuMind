@@ -1,7 +1,8 @@
 import type { OpenAI } from "openai";
 import { isAbstention } from "./abstention";
 import type { AnswerSource } from "./answer";
-import { chatOptions, getChatClient, getChatModel } from "./client";
+import { chatOptions, getChatModel } from "./client";
+import { completeChat, type OnDraft } from "./complete";
 
 // Question answering where the model can look things up before it answers.
 // Free of database imports: the caller supplies the tools, so the eval and the
@@ -24,6 +25,12 @@ export interface AgentStep {
   input: string;
 }
 
+// Lets the caller show the work as it happens
+export interface AgentProgress {
+  onSearch(query: string): void;
+  onDraft: OnDraft; // an empty draft means the last one was dropped
+}
+
 export interface AgentAnswer {
   answer: string;
   sources: AnswerSource[]; // in citation order: sources[0] is [Source 1]
@@ -34,6 +41,10 @@ export interface AgentAnswer {
 }
 
 const MAX_TOOL_ROUNDS = 6;
+
+// Characters of a first answer to hold back, enough to tell whether it is a
+// "not found" that will be sent back for another search
+const HELD_DRAFT_LENGTH = 120;
 
 const systemPrompt = (
   hasTools: boolean,
@@ -90,6 +101,7 @@ export async function answerWithAgent(
   question: string,
   tools: AgentTools,
   initialSources: AnswerSource[],
+  progress?: AgentProgress,
 ): Promise<AgentAnswer> {
   const sources: AnswerSource[] = [];
   const steps: AgentStep[] = [];
@@ -118,6 +130,7 @@ export async function answerWithAgent(
     const input = String(args.query ?? args.name ?? "").trim();
     if (!input) return "Invalid arguments: nothing to look up.";
     steps.push({ tool: name, input });
+    progress?.onSearch(input);
 
     if (name === "search_documents" && tools.search) {
       return cite(await tools.search(input));
@@ -159,30 +172,43 @@ export async function answerWithAgent(
           "No more lookups are available. Answer the question now from the passages above, or say what is missing.",
       });
     }
-    const response = await getChatClient().chat.completions.create({
-      model: getChatModel(),
-      messages,
-      ...(available.length > 0 && {
-        tools: available,
-        tool_choice: lastRound ? "none" : mustSearch ? "required" : "auto",
-      }),
-      ...chatOptions(1000, 0.3),
-    });
-    usage.modelCalls += 1;
-    usage.promptTokens += response.usage?.prompt_tokens ?? 0;
-    usage.completionTokens += response.usage?.completion_tokens ?? 0;
-
-    const message = response.choices[0]?.message;
-    const calls = message?.tool_calls ?? [];
     // "It isn't in the documents" only counts after looking for it
+    const mustLookFirst = available.length > 0 && steps.length === 0 && !nudged;
+    let drafted = false;
+    const { message, usage: tokens } = await completeChat(
+      {
+        model: getChatModel(),
+        messages,
+        ...(available.length > 0 && {
+          tools: available,
+          tool_choice: lastRound ? "none" : mustSearch ? "required" : "auto",
+        }),
+        ...chatOptions(1000, 0.3),
+      },
+      progress &&
+        ((text) => {
+          if (
+            mustLookFirst &&
+            (text.length < HELD_DRAFT_LENGTH || isAbstention(text))
+          ) {
+            return;
+          }
+          drafted = true;
+          progress.onDraft(text);
+        }),
+    );
+    usage.modelCalls += 1;
+    usage.promptTokens += tokens?.prompt_tokens ?? 0;
+    usage.completionTokens += tokens?.completion_tokens ?? 0;
+
+    const calls = message?.tool_calls ?? [];
     if (
       message?.content &&
       calls.length === 0 &&
-      available.length > 0 &&
-      steps.length === 0 &&
-      !nudged &&
+      mustLookFirst &&
       isAbstention(message.content)
     ) {
+      if (drafted) progress?.onDraft("");
       mustSearch = nudged = true;
       messages.push(message, {
         role: "user",
@@ -201,6 +227,9 @@ export async function answerWithAgent(
         ...usage,
       };
     }
+
+    // Text written alongside a tool call isn't the answer
+    if (drafted) progress?.onDraft("");
 
     // Sent back unchanged: Gemini attaches a thought signature it needs to see
     messages.push(message);

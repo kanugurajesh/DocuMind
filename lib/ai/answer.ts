@@ -1,4 +1,5 @@
-import { chatOptions, getChatClient, getChatModel } from "./client";
+import { chatOptions, getChatModel } from "./client";
+import { completeChat, type OnDraft } from "./complete";
 
 // Prompting and generation, kept free of database imports so the eval harness
 // (eval/run.ts) exercises exactly the prompt the app uses.
@@ -50,21 +51,23 @@ Answer:`;
 export async function generateGroundedAnswer(
   query: string,
   sources: AnswerSource[],
+  onDraft?: OnDraft,
 ): Promise<GroundedAnswer> {
-  const response = await getChatClient().chat.completions.create({
-    model: getChatModel(),
-    messages: [
-      { role: "system", content: SYSTEM_PROMPT },
-      { role: "user", content: buildAnswerPrompt(query, sources) },
-    ],
-    ...chatOptions(1000, 0.3), // Low temperature for factual responses
-  });
+  const { message, usage } = await completeChat(
+    {
+      model: getChatModel(),
+      messages: [
+        { role: "system", content: SYSTEM_PROMPT },
+        { role: "user", content: buildAnswerPrompt(query, sources) },
+      ],
+      ...chatOptions(1000, 0.3), // Low temperature for factual responses
+    },
+    onDraft,
+  );
 
   return {
-    answer:
-      response.choices[0]?.message?.content ||
-      "I was unable to generate an answer.",
-    promptTokens: response.usage?.prompt_tokens,
-    completionTokens: response.usage?.completion_tokens,
+    answer: message?.content || "I was unable to generate an answer.",
+    promptTokens: usage?.prompt_tokens,
+    completionTokens: usage?.completion_tokens,
   };
 }

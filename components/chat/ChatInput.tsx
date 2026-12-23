@@ -1,117 +1,96 @@
 "use client";
 
-import { Paperclip, Send, X } from "lucide-react";
-import type React from "react";
-import { type KeyboardEvent, useRef, useState } from "react";
-import { showToast } from "@/lib/toast";
+import { Send, X } from "lucide-react";
+import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
+import { MAX_QUESTION_LENGTH } from "@/lib/chat-events";
 import type { ChatInputProps } from "@/types";
+
+const MAX_HEIGHT = 100;
 
 export function ChatInput({
   onSend,
   disabled = false,
-  placeholder = "Ask a question...",
+  placeholder = "Ask a question…",
 }: ChatInputProps) {
   const [message, setMessage] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
+  const question = message.trim();
+  const tooLong = question.length > MAX_QUESTION_LENGTH;
+  const canSend = question.length > 0 && !tooLong && !disabled;
+
+  // Grow with the text, and shrink back once it is sent or cleared
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the text changes
+  useLayoutEffect(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    textarea.style.height = "auto";
+    textarea.style.height = `${Math.min(textarea.scrollHeight, MAX_HEIGHT)}px`;
+  }, [message]);
+
   const handleSubmit = () => {
-    const trimmedMessage = message.trim();
-    if (trimmedMessage && !disabled) {
-      onSend(trimmedMessage);
-      setMessage("");
-      // Reset textarea height
-      if (textareaRef.current) {
-        textareaRef.current.style.height = "auto";
-      }
-    } else if (!trimmedMessage) {
-      showToast.error("Please enter a message");
-    }
+    if (!canSend) return;
+    onSend(question);
+    setMessage("");
   };
 
-  const handleKeyPress = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+  const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    // isComposing: Enter is picking a word in an input method editor
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       handleSubmit();
     }
   };
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setMessage(e.target.value);
-
-    // Auto-resize textarea
-    const textarea = e.target;
-    textarea.style.height = "auto";
-    textarea.style.height = `${Math.min(textarea.scrollHeight, 100)}px`;
-  };
-
   return (
-    <div className="flex items-end space-x-4">
-      <div className="flex-1 relative">
-        <div className="relative bg-background rounded-sm border border-input focus-within:border-ring transition-colors">
-          <textarea
-            ref={textareaRef}
-            value={message}
-            onChange={handleInputChange}
-            onKeyPress={handleKeyPress}
-            placeholder={placeholder}
-            disabled={disabled}
-            rows={1}
-            className={`
-              w-full resize-none bg-transparent px-3 py-2 pr-20 text-foreground placeholder-muted-foreground
-              focus:outline-none disabled:cursor-not-allowed disabled:opacity-50
-              text-sm leading-normal min-h-[36px]
-            `}
-            style={{ maxHeight: "100px" }}
-          />
-
-          {/* Input Actions */}
-          <div className="absolute right-2 bottom-2 flex items-center space-x-1">
-            {/* Attachment Button */}
+    <div>
+      <div className="relative bg-background rounded-sm border border-input focus-within:border-ring transition-colors">
+        <textarea
+          ref={textareaRef}
+          value={message}
+          onChange={(e) => setMessage(e.target.value)}
+          onKeyDown={handleKeyDown}
+          placeholder={placeholder}
+          aria-label="Your question"
+          aria-invalid={tooLong}
+          rows={1}
+          className="block w-full resize-none bg-transparent px-3 py-2.5 pr-20 text-foreground placeholder-muted-foreground focus:outline-none text-sm leading-normal"
+        />
+        <div className="absolute right-2 bottom-1.5 flex items-center space-x-1">
+          {message && (
             <button
               type="button"
-              className="p-1.5 rounded-sm text-muted-foreground hover:bg-accent transition-colors"
-              title="Attach file (coming soon)"
-              disabled
+              onClick={() => {
+                setMessage("");
+                textareaRef.current?.focus();
+              }}
+              className="p-2 rounded-sm text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
+              aria-label="Clear question"
+              title="Clear question"
             >
-              <Paperclip className="w-3.5 h-3.5" />
+              <X className="w-3.5 h-3.5" />
             </button>
-
-            {/* Clear Button */}
-            {message && (
-              <button
-                onClick={() => setMessage("")}
-                disabled={disabled}
-                className="p-1.5 rounded-sm text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-colors"
-                title="Clear input"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-
-            {/* Send Button */}
-            <button
-              onClick={handleSubmit}
-              disabled={!message.trim() || disabled}
-              className={`
-                p-1.5 rounded-sm transition-colors
-                ${
-                  !message.trim() || disabled
-                    ? "bg-muted text-muted-foreground cursor-not-allowed"
-                    : "bg-primary text-primary-foreground hover:bg-primary/85"
-                }
-              `}
-              title={disabled ? "Please wait…" : "Send message (Enter)"}
-            >
-              <Send className="w-3.5 h-3.5" />
-            </button>
-          </div>
+          )}
+          <button
+            type="button"
+            onClick={handleSubmit}
+            disabled={!canSend}
+            className="p-2 rounded-sm transition-colors bg-primary text-primary-foreground hover:bg-primary/85 disabled:bg-muted disabled:text-muted-foreground disabled:cursor-not-allowed"
+            aria-label="Send question"
+            title={disabled ? "Waiting for the answer…" : "Send (Enter)"}
+          >
+            <Send className="w-3.5 h-3.5" />
+          </button>
         </div>
+      </div>
 
-        {/* Input hint */}
-        <div className="flex items-center justify-between mt-2 px-1 catalog-number">
-          <span>Press Enter to send, Shift+Enter for new line</span>
-          <span>{message.length}/2000</span>
-        </div>
+      <div className="flex items-start justify-between gap-4 mt-2 px-1 text-xs text-muted-foreground">
+        <span>Each question is answered on its own, without earlier ones.</span>
+        <span
+          className={`shrink-0 font-mono ${tooLong ? "text-destructive font-semibold" : ""}`}
+        >
+          {question.length}/{MAX_QUESTION_LENGTH}
+        </span>
       </div>
     </div>
   );

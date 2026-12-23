@@ -1,4 +1,10 @@
-import type { ChatMessage, Document, EntityNode, GraphData } from "./database";
+import type {
+  ChatMessage,
+  Document,
+  EntityNode,
+  GraphData,
+  SearchResult,
+} from "./database";
 
 // Document Components
 export interface DocumentListProps {
@@ -24,16 +30,18 @@ export interface DocumentUploadProps {
 
 // Chat Components
 export interface ChatInterfaceProps {
-  onMessageSend: (message: string) => void;
+  // docIds limits the question to those documents
+  onMessageSend: (message: string, docIds?: string[]) => void;
+  onRetry: (messageId: string) => void;
   messages: ChatMessage[];
+  documents: Document[] | null; // null until loaded
   loading?: boolean;
-  disabled?: boolean;
 }
 
 export interface ChatMessageProps {
   message: ChatMessage;
-  showSources?: boolean;
-  onSourceClick?: (docId: string) => void;
+  onSourceClick: (source: SearchResult) => void;
+  onRetry?: (messageId: string) => void;
 }
 
 export interface ChatInputProps {

@@ -133,6 +133,8 @@ export interface ChatMessage {
   timestamp: Date;
   sources?: SearchResult[];
   searches?: string[];
+  status?: "pending" | "error"; // unset once answered
+  request?: { query: string; docIds?: string[] }; // what to send on retry
 }
 
 export interface ChatResponse {

@@ -1,115 +1,160 @@
 "use client";
 
-import { Compass, FileSearch, Loader2, ListTree, MessageSquare } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { FileSearch, ListTree, Upload, Users } from "lucide-react";
+import Link from "next/link";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import type { ChatInterfaceProps } from "@/types";
+import type { ChatInterfaceProps, Document, SearchResult } from "@/types";
 import { ChatInput } from "./ChatInput";
 import { ChatMessage } from "./ChatMessage";
-
-const promptExamples = [
-  {
-    icon: ListTree,
-    label: "Document analysis",
-    prompt: "What are the main topics covered in my documents?",
-  },
-  {
-    icon: FileSearch,
-    label: "Document summary",
-    prompt: "Summarize the key points from [document name]",
-  },
-  {
-    icon: Compass,
-    label: "Information search",
-    prompt: "Find information about [specific topic]",
-  },
-];
+import { SourceDialog } from "./SourceDialog";
 
 export function ChatInterface({
   onMessageSend,
+  onRetry,
   messages,
+  documents,
   loading = false,
-  disabled = false,
 }: ChatInterfaceProps) {
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const [openSource, setOpenSource] = useState<SearchResult | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const followRef = useRef(true);
 
-  // Auto-scroll to bottom when new messages are added
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, loading]);
+  // Follow the answer as it is written, unless the reader has scrolled up
+  const handleScroll = () => {
+    const list = listRef.current;
+    if (!list) return;
+    followRef.current =
+      list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+  };
+
+  // Once it is finished, stay put: the sources added below it would otherwise
+  // push the answer out of view
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (list && followRef.current && messages.at(-1)?.status === "pending") {
+      list.scrollTop = list.scrollHeight;
+    }
+  }, [messages]);
+
+  const handleSend = (message: string, docIds?: string[]) => {
+    followRef.current = true;
+    onMessageSend(message, docIds);
+  };
 
   return (
     <Card className="flex flex-col h-full card-index overflow-hidden">
-      {/* Chat Messages */}
-      <div className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar">
+      <div
+        ref={listRef}
+        onScroll={handleScroll}
+        className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-6 custom-scrollbar"
+      >
         {messages.length === 0 ? (
-          <div className="text-center py-16">
-            <div className="w-16 h-16 mx-auto mb-8 rounded-sm border border-border bg-background flex items-center justify-center">
-              <MessageSquare className="h-7 w-7 icon-blue" />
-            </div>
-            <h3 className="font-display text-2xl font-semibold mb-3 text-enhanced">
-              Start a conversation
-            </h3>
-            <p className="text-muted-enhanced mb-10 max-w-lg mx-auto">
-              Ask a question about your uploaded documents and get an answer
-              with the exact passage it came from.
-            </p>
-            <div className="space-y-4 max-w-lg mx-auto">
-              <p className="catalog-number text-left">TRY ASKING</p>
-              {promptExamples.map((example) => (
-                <div
-                  key={example.label}
-                  className="card-index p-4 text-left flex items-start gap-3"
-                >
-                  <example.icon className="h-4 w-4 icon-blue mt-0.5 shrink-0" />
-                  <div>
-                    <div className="text-xs font-mono tracking-wide text-muted-foreground mb-1 uppercase">
-                      {example.label}
-                    </div>
-                    <div className="text-foreground">"{example.prompt}"</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <EmptyChat documents={documents} onAsk={handleSend} />
         ) : (
-          <>
-            {messages.map((message) => (
-              <ChatMessage
-                key={message.id}
-                message={message}
-                showSources={true}
-              />
-            ))}
-            {loading && (
-              <div className="flex justify-start animate-fadeIn">
-                <div className="border border-border bg-secondary/50 p-4 max-w-3xl">
-                  <div className="flex items-center space-x-3">
-                    <Loader2 className="h-4 w-4 animate-spin text-foreground" />
-                    <span className="text-sm text-foreground font-medium">
-                      Reading your documents…
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )}
-          </>
+          messages.map((message) => (
+            <ChatMessage
+              key={message.id}
+              message={message}
+              onSourceClick={setOpenSource}
+              onRetry={message.status === "error" ? onRetry : undefined}
+            />
+          ))
         )}
-        <div ref={messagesEndRef} />
       </div>
 
-      {/* Chat Input */}
       <div className="border-t border-border bg-secondary/30 p-3">
         <ChatInput
-          onSend={onMessageSend}
-          disabled={disabled || loading}
+          onSend={handleSend}
+          disabled={loading}
           placeholder={
             messages.length === 0
-              ? "Ask a question about your documents…"
-              : "Ask a follow-up…"
+              ? "Ask about your documents…"
+              : "Ask another question…"
           }
         />
       </div>
+
+      <SourceDialog source={openSource} onClose={() => setOpenSource(null)} />
     </Card>
+  );
+}
+
+interface EmptyChatProps {
+  documents: Document[] | null;
+  onAsk: (question: string, docIds?: string[]) => void;
+}
+
+function EmptyChat({ documents, onAsk }: EmptyChatProps) {
+  if (!documents) return null; // not loaded
+
+  const latest = documents.find((doc) => doc.processingStatus === "completed");
+  if (!latest) {
+    const processing = documents.some(
+      (doc) => doc.processingStatus !== "failed",
+    );
+    return (
+      <div className="text-center py-10 sm:py-16">
+        <h2 className="font-display text-2xl font-semibold mb-3">
+          {processing
+            ? "Your documents are still being read"
+            : "Add a document first"}
+        </h2>
+        <p className="text-muted-foreground mb-6 max-w-md mx-auto text-balance">
+          {processing
+            ? "You can ask about them once the dashboard shows them as completed."
+            : "Upload a PDF, Word or text file, then come back and ask about it."}
+        </p>
+        <Button asChild>
+          <Link href="/dashboard">
+            {!processing && <Upload />}
+            {processing ? "Check progress" : "Go to uploads"}
+          </Link>
+        </Button>
+      </div>
+    );
+  }
+
+  const suggestions = [
+    {
+      icon: FileSearch,
+      question: `Summarize the key points of ${latest.originalName}`,
+      docIds: [latest.docId],
+    },
+    {
+      icon: Users,
+      question: "Which people and organizations are mentioned, and why?",
+    },
+    {
+      icon: ListTree,
+      question: "What are the main topics in my documents?",
+    },
+  ];
+
+  return (
+    <div className="max-w-lg mx-auto py-6 sm:py-12">
+      <h2 className="font-display text-2xl font-semibold mb-3">
+        What do you want to know?
+      </h2>
+      <p className="text-muted-foreground mb-8">
+        Answers come only from your documents, and every source can be opened at
+        the exact passage.
+      </p>
+      <p className="catalog-number mb-3">TRY ASKING</p>
+      <div className="space-y-3">
+        {suggestions.map(({ icon: Icon, question, docIds }) => (
+          <button
+            key={question}
+            type="button"
+            onClick={() => onAsk(question, docIds)}
+            className="flex w-full items-start gap-3 border border-border bg-background p-4 text-left text-sm cursor-pointer hover:border-ledger focus-ring-enhanced transition-colors"
+          >
+            <Icon className="h-4 w-4 icon-blue mt-0.5 shrink-0" />
+            <span className="min-w-0 break-words">{question}</span>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

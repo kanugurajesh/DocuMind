@@ -6,16 +6,22 @@ import {
   createValidationError,
   handleApiError,
 } from "@/lib/api/error-handling";
-import type { ChatApiResponse, ChatRequest } from "@/types";
+import { type ChatEvent, MAX_QUESTION_LENGTH } from "@/lib/chat-events";
+import type { ChatRequest } from "@/types";
 
-// POST /api/chat - Generate chat response
-export const POST = withAuth<ChatApiResponse>(async ({ userId, request }) => {
+// POST /api/chat - Answer a question, streaming progress as ChatEvent lines
+export const POST = withAuth(async ({ userId, request }) => {
   try {
     const body: ChatRequest = await request.json();
 
     // Validate request
     if (!body.query?.trim()) {
       return createValidationError("Query is required");
+    }
+    if (body.query.trim().length > MAX_QUESTION_LENGTH) {
+      return createValidationError(
+        `Questions can be up to ${MAX_QUESTION_LENGTH} characters`,
+      );
     }
 
     // Ensure user can only query their own documents
@@ -24,19 +30,46 @@ export const POST = withAuth<ChatApiResponse>(async ({ userId, request }) => {
       return createForbiddenError();
     }
 
-    // Generate chat response
-    const chatResponse = await generateChatResponse({
+    const context = {
       query: body.query.trim(),
       userId,
       // Capped: every result is stuffed into the LLM prompt as context
       maxResults: Math.min(Math.max(Number(body.maxResults) || 10, 1), 50),
       docIds: body.docIds,
+    };
+
+    const encoder = new TextEncoder();
+    let closed = false; // the browser left; writing would throw
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const send = (event: ChatEvent) => {
+          if (closed) return;
+          controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+        };
+        try {
+          const response = await generateChatResponse(context, {
+            onSearch: (query) => send({ type: "search", query }),
+            onDraft: (text) => send({ type: "draft", text }),
+          });
+          send({ type: "done", response });
+        } catch {
+          // Already logged. The status line has been sent, so say it in-band.
+          send({ type: "error" });
+        }
+        if (!closed) controller.close();
+      },
+      cancel() {
+        closed = true;
+      },
     });
 
-    return NextResponse.json({
-      success: true,
-      data: chatResponse,
-    } as ChatApiResponse);
+    return new NextResponse(stream, {
+      headers: {
+        "Content-Type": "application/x-ndjson; charset=utf-8",
+        // no-transform stops compression from holding pieces back
+        "Cache-Control": "no-store, no-transform",
+      },
+    });
   } catch (error) {
     return handleApiError(error, "Chat API");
   }
