@@ -24,8 +24,8 @@ beforeEach(() => {
 });
 
 test("both providers follow AI_MODE when not overridden", () => {
-  assert.equal(getChatProvider(), "openai");
-  assert.equal(getEmbeddingProvider(), "openai");
+  assert.equal(getChatProvider(), "gemini");
+  assert.equal(getEmbeddingProvider(), "gemini");
   process.env.AI_MODE = "local";
   assert.equal(getChatProvider(), "ollama");
   assert.equal(getEmbeddingProvider(), "ollama");
@@ -43,7 +43,7 @@ test("chat and embeddings can use different providers", () => {
 
 test("an unknown provider falls back to AI_MODE", () => {
   process.env.EMBEDDING_PROVIDER = "unknown";
-  assert.equal(getEmbeddingProvider(), "openai");
+  assert.equal(getEmbeddingProvider(), "gemini");
 });
 
 test("a missing key fails with the variable name", () => {

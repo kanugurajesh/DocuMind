@@ -27,9 +27,9 @@ export interface EnvConfig {
   awsRegion: string;
   awsS3BucketName: string;
 
-  // OpenAI
-  openaiApiKey: string;
-  openaiModel: string;
+  // Gemini
+  geminiApiKey: string;
+  geminiModel: string;
 
   // App Config
   maxFileSizeMB: number;

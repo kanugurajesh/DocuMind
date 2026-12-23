@@ -356,7 +356,7 @@ async function main() {
     "answers",
   ]);
   const split: Split = oneOf("split", args.split, ["dev", "test"]);
-  // Set explicitly so a run never falls back to a paid provider via AI_MODE
+  // Set explicitly so a run never depends on AI_MODE
   process.env.EMBEDDING_PROVIDER = oneOf("embed", args.embed, [
     "ollama",
     "gemini",

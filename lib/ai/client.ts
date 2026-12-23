@@ -1,10 +1,10 @@
 import { OpenAI } from "openai";
 
 // Chat and embeddings are configured independently, so e.g. Gemini chat can run
-// on local Ollama embeddings. Every provider speaks the OpenAI /v1 API, so one
-// SDK covers all of them and call sites never branch on the provider.
+// on local Ollama embeddings. Both providers speak the OpenAI /v1 API, so the
+// `openai` SDK covers them and call sites never branch on the provider.
 
-export type Provider = "gemini" | "openai" | "ollama";
+export type Provider = "gemini" | "ollama";
 
 const GEMINI_BASE_URL =
   "https://generativelanguage.googleapis.com/v1beta/openai/";
@@ -20,10 +20,10 @@ function getAiMode(): "local" | "cloud" {
 // unset, both follow AI_MODE so existing local/cloud setups keep working.
 function resolveProvider(override: string | undefined): Provider {
   const provider = override?.toLowerCase();
-  if (provider === "gemini" || provider === "openai" || provider === "ollama") {
+  if (provider === "gemini" || provider === "ollama") {
     return provider;
   }
-  return getAiMode() === "local" ? "ollama" : "openai";
+  return getAiMode() === "local" ? "ollama" : "gemini";
 }
 
 export function getChatProvider(): Provider {
@@ -63,11 +63,6 @@ function getClient(provider: Provider): OpenAI {
         apiKey: "ollama", // required by the SDK but ignored by Ollama
       });
       break;
-    case "openai":
-      client = new OpenAI({
-        apiKey: requireEnv("OPENAI_API_KEY", "OpenAI chat or embeddings"),
-      });
-      break;
   }
   clients.set(provider, client);
   return client;
@@ -88,8 +83,6 @@ export function getChatModel(): string {
       return process.env.GEMINI_MODEL ?? "gemini-3.5-flash-lite";
     case "ollama":
       return process.env.OLLAMA_CHAT_MODEL ?? "qwen2.5:3b";
-    case "openai":
-      return process.env.OPENAI_MODEL ?? "gpt-4o-mini";
   }
 }
 
@@ -102,8 +95,6 @@ export function getEmbeddingModel(): string {
       return process.env.GEMINI_EMBEDDING_MODEL ?? "gemini-embedding-001";
     case "ollama":
       return process.env.OLLAMA_EMBEDDING_MODEL ?? "nomic-embed-text";
-    case "openai":
-      return process.env.OPENAI_EMBEDDING_MODEL ?? "text-embedding-3-small";
   }
 }
 
