@@ -35,7 +35,8 @@ services:
     restart: unless-stopped
 
   minio:
-    image: minio/minio:latest
+    # minio/minio is no longer published; Chainguard builds MinIO from source
+    image: cgr.dev/chainguard/minio:latest
     profiles: ["storage"]
     command: server /data --console-address ":9001"
     ports:
