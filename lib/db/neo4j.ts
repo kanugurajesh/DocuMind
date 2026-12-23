@@ -464,6 +464,37 @@ export async function createEntityCooccurrenceRelationship(
   }
 }
 
+// Save a relationship the text states, e.g. (Ada)-[RELATED_TO {relation:
+// "WORKS_AT"}]->(Acme). The wording is a property because the model picks it.
+export async function createEntityRelationship(
+  relationship: {
+    sourceEntityId: string;
+    targetEntityId: string;
+    relationType: string;
+    confidence: number;
+    context?: string;
+  },
+  userId: string,
+) {
+  const session = getSession();
+
+  try {
+    await session.executeWrite((tx) =>
+      tx.run(
+        `
+        MATCH (e1:Entity {entityId: $sourceEntityId, userId: $userId})
+        MATCH (e2:Entity {entityId: $targetEntityId, userId: $userId})
+        MERGE (e1)-[r:RELATED_TO {relation: $relationType}]->(e2)
+        SET r.confidence = $confidence, r.context = $context, r.updatedAt = datetime()
+        `,
+        { context: null, ...relationship, userId },
+      ),
+    );
+  } finally {
+    await session.close();
+  }
+}
+
 // Create semantic similarity relationship between entities
 export async function createEntitySimilarityRelationship(
   sourceEntityId: string,
@@ -751,6 +782,7 @@ export default {
   createDocumentNode,
   createChunkNode,
   createEntityNode,
+  createEntityRelationship,
   createEntityCooccurrenceRelationship,
   createEntitySimilarityRelationship,
   createEntityResolutionRelationship,

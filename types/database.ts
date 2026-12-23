@@ -132,10 +132,12 @@ export interface ChatMessage {
   content: string;
   timestamp: Date;
   sources?: SearchResult[];
+  searches?: string[];
 }
 
 export interface ChatResponse {
   answer: string;
   sources: SearchResult[];
   confidence: number;
+  searches?: string[]; // extra searches the agent ran, in order
 }

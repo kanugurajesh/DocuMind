@@ -1,8 +1,13 @@
 import type { ChatResponse, SearchResult } from "@/types";
 import { getDocumentsCollection } from "../db/mongodb";
 import { searchVectors } from "../db/qdrant";
+import { answerWithAgent } from "./agent";
 import { generateGroundedAnswer } from "./answer";
+import { getChatProvider } from "./client";
 import { generateQueryEmbedding } from "./embeddings";
+
+// Passages per follow-up search, as evaluated in eval/agent.ts
+const AGENT_SEARCH_RESULTS = 5;
 
 export interface ChatContext {
   query: string;
@@ -38,7 +43,13 @@ export async function generateChatResponse(
       };
     }
 
-    // Step 3: Generate answer using LLM with retrieved context
+    // Step 3: Answer. With Gemini the model may search again first, which helps
+    // when a question chains several facts (see eval/README.md). Ollama answers
+    // from the first search: longer prompts overflow its default context window.
+    if (getChatProvider() === "gemini") {
+      return await generateAgentAnswer(context, searchResults);
+    }
+
     const llmResponse = await generateAnswerWithContext(
       context.query,
       searchResults,
@@ -130,6 +141,57 @@ async function performSemanticSearch({
   }
 }
 
+// Let the model run further searches, limited to the same user and documents
+async function generateAgentAnswer(
+  context: ChatContext,
+  firstResults: SearchResult[],
+): Promise<ChatResponse> {
+  // The agent only sees filename and text; keep the full results to show later
+  const found = new Map<string, SearchResult>();
+  const toSources = (results: SearchResult[]) =>
+    results.map((result) => {
+      const source = { filename: result.document.filename, text: result.text };
+      const key = JSON.stringify(source);
+      if (!found.has(key)) found.set(key, result);
+      return source;
+    });
+
+  const { answer, sources, steps } = await answerWithAgent(
+    context.query,
+    {
+      search: async (query) =>
+        toSources(
+          await performSemanticSearch({
+            queryEmbedding: await generateQueryEmbedding(query),
+            userId: context.userId,
+            maxResults: AGENT_SEARCH_RESULTS,
+            minScore: context.minScore || 0.2,
+            docIds: context.docIds,
+          }),
+        ),
+    },
+    toSources(firstResults),
+  );
+
+  return {
+    answer,
+    // Citation order, so [Source 3] in the answer is the third reference
+    sources: sources.flatMap(
+      ({ filename, text }) =>
+        found.get(JSON.stringify({ filename, text })) ?? [],
+    ),
+    confidence: calculateConfidence(answer, firstResults),
+    searches: steps.map((step) => step.input),
+  };
+}
+
+// Confidence from search scores and answer length
+function calculateConfidence(answer: string, results: SearchResult[]): number {
+  const avgScore =
+    results.reduce((sum, result) => sum + result.score, 0) / results.length;
+  return Math.min(avgScore * 0.8 + (answer.length > 50 ? 0.2 : 0), 1.0);
+}
+
 // Generate answer using LLM with retrieved context
 async function generateAnswerWithContext(
   query: string,
@@ -144,16 +206,7 @@ async function generateAnswerWithContext(
       })),
     );
 
-    // Calculate confidence based on search result scores and answer length
-    const avgScore =
-      searchResults.reduce((sum, result) => sum + result.score, 0) /
-      searchResults.length;
-    const confidence = Math.min(
-      avgScore * 0.8 + (answer.length > 50 ? 0.2 : 0),
-      1.0,
-    );
-
-    return { answer, confidence };
+    return { answer, confidence: calculateConfidence(answer, searchResults) };
   } catch (error) {
     console.error("Error generating answer with context:", error);
     throw error;

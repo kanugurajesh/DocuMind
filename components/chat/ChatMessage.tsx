@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, User } from "lucide-react";
+import { Bot, Search, User } from "lucide-react";
 import { useState } from "react";
 import Markdown from "react-markdown";
 import type { ChatMessageProps } from "@/types";
@@ -47,6 +47,27 @@ export function ChatMessage({
             {/* Images are dropped: a document could otherwise make the model
                 embed one that calls out to another site */}
             <Markdown disallowedElements={["img"]}>{message.content}</Markdown>
+          </div>
+        )}
+
+        {/* Extra searches the assistant ran before answering */}
+        {!isUser && message.searches && message.searches.length > 0 && (
+          <div className="mt-4 pt-3 rule-ledger">
+            <span className="catalog-number">
+              ALSO SEARCHED FOR ({message.searches.length})
+            </span>
+            <ol className="mt-2 flex flex-wrap gap-2">
+              {message.searches.map((search, index) => (
+                <li
+                  // biome-ignore lint/suspicious/noArrayIndexKey: fixed list that can repeat a search
+                  key={index}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs border border-border bg-background"
+                >
+                  <Search className="h-3 w-3 shrink-0 text-muted-foreground" />
+                  {search}
+                </li>
+              ))}
+            </ol>
           </div>
         )}
 

@@ -66,6 +66,7 @@ export default function ChatPage() {
           content: chatResponse.answer,
           timestamp: new Date(),
           sources: chatResponse.sources || [],
+          searches: chatResponse.searches,
         };
 
         setMessages((prev) => [...prev, assistantMessage]);

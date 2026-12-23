@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   createEntityCooccurrenceRelationship,
   createEntityNode,
+  createEntityRelationship,
   createEntityResolutionRelationship,
   createEntitySimilarityRelationship,
   getEntityCooccurrences,
@@ -45,12 +46,23 @@ export function entityIdFor(name: string): string {
     .slice(0, 24)}`;
 }
 
-// Extract entities from text using the chat model
+// Extract entities from text; one failed call must not fail the whole document
 export async function extractEntities(
   text: string,
 ): Promise<EntityExtractionResult> {
   try {
-    const prompt = `
+    return await requestEntities(text);
+  } catch (error) {
+    console.error("Error extracting entities:", error);
+    return { entities: [], relationships: [] };
+  }
+}
+
+// Extract entities from text using the chat model, throwing on failure
+export async function requestEntities(
+  text: string,
+): Promise<EntityExtractionResult> {
+  const prompt = `
 You are an expert entity extraction system. Analyze the following text and extract named entities and their relationships.
 
 Text: "${text}"
@@ -87,77 +99,67 @@ Guidelines:
 Return only valid JSON, no additional text.
     `;
 
-    const response = await getChatClient().chat.completions.create({
-      model: getChatModel(),
-      messages: [
-        {
-          role: "user",
-          content: prompt,
-        },
-      ],
-      ...chatOptions(1500, 0.1), // Low temperature for consistent extraction
-      // JSON mode (honoured by Gemini and Ollama) stops the model wrapping the
-      // object in prose or Markdown fences, which made JSON.parse fail
-      response_format: { type: "json_object" },
-    });
+  const response = await getChatClient().chat.completions.create({
+    model: getChatModel(),
+    messages: [
+      {
+        role: "user",
+        content: prompt,
+      },
+    ],
+    ...chatOptions(1500, 0.1), // Low temperature for consistent extraction
+    // JSON mode (honoured by Gemini and Ollama) stops the model wrapping the
+    // object in prose or Markdown fences, which made JSON.parse fail
+    response_format: { type: "json_object" },
+  });
 
-    const content = response.choices[0]?.message?.content;
-    if (!content) {
-      throw new Error("No response from the chat model");
-    }
-
-    try {
-      const result = parseJsonObject(content);
-
-      // Process and validate extracted entities
-      const entities: ExtractedEntity[] = (result.entities || [])
-        .map((entity: any) => ({
-          id: entityIdFor(String(entity.name ?? "")),
-          name: String(entity.name ?? "").trim(),
-          category: validateCategory(entity.category),
-          confidence: Math.max(
-            0,
-            Math.min(1, Number(entity.confidence) || 0.5),
-          ),
-          context: entity.context?.trim() || undefined,
-        }))
-        .filter(
-          (entity: ExtractedEntity, i: number, all: ExtractedEntity[]) =>
-            entity.name.length > 0 &&
-            all.findIndex((other) => other.id === entity.id) === i,
-        );
-
-      // Process relationships
-      const relationships: EntityRelationship[] = (result.relationships || [])
-        .map((rel: any) => {
-          const sourceEntity = entities.find(
-            (e) => e.name.toLowerCase() === rel.source?.toLowerCase(),
-          );
-          const targetEntity = entities.find(
-            (e) => e.name.toLowerCase() === rel.target?.toLowerCase(),
-          );
-
-          if (!sourceEntity || !targetEntity) return null;
-
-          return {
-            sourceEntityId: sourceEntity.id,
-            targetEntityId: targetEntity.id,
-            relationType: rel.relationType?.trim() || "RELATED_TO",
-            confidence: Math.max(0, Math.min(1, Number(rel.confidence) || 0.5)),
-            context: rel.context?.trim() || undefined,
-          };
-        })
-        .filter(Boolean);
-
-      return { entities, relationships };
-    } catch (parseError) {
-      console.error("Error parsing entity extraction JSON:", parseError);
-      return { entities: [], relationships: [] };
-    }
-  } catch (error) {
-    console.error("Error extracting entities:", error);
-    return { entities: [], relationships: [] };
+  const content = response.choices[0]?.message?.content;
+  if (!content) {
+    throw new Error("No response from the chat model");
   }
+
+  const result = parseJsonObject(content);
+
+  // Process and validate extracted entities
+  const entities: ExtractedEntity[] = (result.entities || [])
+    .map((entity: any) => ({
+      id: entityIdFor(String(entity.name ?? "")),
+      name: String(entity.name ?? "").trim(),
+      category: validateCategory(entity.category),
+      confidence: Math.max(0, Math.min(1, Number(entity.confidence) || 0.5)),
+      context: entity.context?.trim() || undefined,
+    }))
+    .filter(
+      (entity: ExtractedEntity, i: number, all: ExtractedEntity[]) =>
+        entity.name.length > 0 &&
+        all.findIndex((other) => other.id === entity.id) === i,
+    );
+
+  // Process relationships
+  const relationships: EntityRelationship[] = (result.relationships || [])
+    .map((rel: any) => {
+      const sourceEntity = entities.find(
+        (e) => e.id === entityIdFor(String(rel.source ?? "")),
+      );
+      const targetEntity = entities.find(
+        (e) => e.id === entityIdFor(String(rel.target ?? "")),
+      );
+
+      if (!sourceEntity || !targetEntity || sourceEntity === targetEntity) {
+        return null;
+      }
+
+      return {
+        sourceEntityId: sourceEntity.id,
+        targetEntityId: targetEntity.id,
+        relationType: rel.relationType?.trim() || "RELATED_TO",
+        confidence: Math.max(0, Math.min(1, Number(rel.confidence) || 0.5)),
+        context: rel.context?.trim() || undefined,
+      };
+    })
+    .filter(Boolean);
+
+  return { entities, relationships };
 }
 
 // Parse a JSON object from model output, tolerating Markdown code fences or
@@ -244,6 +246,14 @@ export async function processChunkEntities(
           `❌ Error creating entity node for ${entity.name}:`,
           error,
         );
+      }
+    }
+
+    for (const relationship of result.relationships) {
+      try {
+        await createEntityRelationship(relationship, userId);
+      } catch (error) {
+        console.error("❌ Error saving entity relationship:", error);
       }
     }
 
@@ -468,7 +478,7 @@ export async function processCrossDocumentEntityResolution(
 
 // Whether one name appears in the other as whole words, so "Fresno" matches
 // "Southwest Fresno" but "US" does not match "Houston"
-function containsName(name1: string, name2: string): boolean {
+export function containsName(name1: string, name2: string): boolean {
   const words = (name: string) =>
     name.toLowerCase().match(/[\p{L}\p{N}+#]+/gu) ?? [];
   const [shorter, longer] = [words(name1), words(name2)].sort(
