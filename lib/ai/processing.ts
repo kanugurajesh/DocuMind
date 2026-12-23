@@ -39,57 +39,54 @@ export async function extractTextFromFile(
   }
 }
 
-// Extract text from PDF using LangChain
-async function extractTextFromPDF(buffer: Buffer): Promise<ExtractedContent> {
+// Extract text from a PDF with the PDF.js build that ships in pdf-parse
+export async function extractTextFromPDF(
+  buffer: Buffer,
+): Promise<ExtractedContent> {
   try {
-    // Ensure buffer is valid
-    if (!buffer || !Buffer.isBuffer(buffer)) {
-      throw new Error("Invalid buffer provided to PDF parser");
+    // Not the pdf-parse entry point: that one opens a test file on import when
+    // it is bundled
+    const { default: pdfjs } = await import(
+      "pdf-parse/lib/pdf.js/v1.10.100/build/pdf.js"
+    );
+
+    const pdf = await pdfjs.getDocument({
+      data: new Uint8Array(buffer),
+      // A malicious PDF must not be able to run code through a crafted font
+      isEvalSupported: false,
+      useSystemFonts: true,
+    }).promise;
+
+    try {
+      const info = (await pdf.getMetadata().catch(() => null))?.info;
+      const pages: string[] = [];
+
+      for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i);
+        const { items } = await page.getTextContent();
+        // One text item per line. preprocessText collapses the whitespace
+        if (items.length > 0) {
+          pages.push(items.map((item) => item.str).join("\n"));
+        }
+      }
+
+      const text = pages.join("\n\n");
+
+      return {
+        text,
+        metadata: {
+          pageCount: pdf.numPages,
+          wordCount: countWords(text),
+          title: info?.Title || undefined,
+          author: info?.Author || undefined,
+          subject: info?.Subject || undefined,
+        },
+      };
+    } finally {
+      await pdf.destroy();
     }
-
-    console.log(`Processing PDF buffer of size: ${buffer.length} bytes`);
-
-    // Use LangChain's PDF loader
-    const { PDFLoader } = await import(
-      "@langchain/community/document_loaders/fs/pdf"
-    );
-
-    // Create a Blob from the buffer for LangChain
-    const blob = new Blob([new Uint8Array(buffer)], { type: "application/pdf" });
-
-    // Create PDF loader instance
-    const loader = new PDFLoader(blob, {
-      splitPages: false, // We want all text in one document
-      parsedItemSeparator: "\n", // Separate items with newlines
-    });
-
-    // Load and parse the PDF
-    const docs = await loader.load();
-
-    // Combine all document content
-    const extractedText = docs.map((doc) => doc.pageContent).join("\n\n");
-
-    // The loader nests PDF details under `pdf`; `docs` is always one entry
-    // because the pages are merged, so it can't be used to count them
-    const pdf = docs[0]?.metadata?.pdf;
-
-    return {
-      text: extractedText,
-      metadata: {
-        pageCount: pdf?.totalPages,
-        wordCount: countWords(extractedText),
-        title: pdf?.info?.Title || undefined,
-        author: pdf?.info?.Author || undefined,
-        subject: pdf?.info?.Subject || undefined,
-      },
-    };
   } catch (error) {
-    console.error("Error parsing PDF with LangChain:", error);
-    console.error(
-      "Buffer info:",
-      buffer ? `Buffer length: ${buffer.length}` : "No buffer provided",
-    );
-
+    console.error("Error parsing PDF:", error);
     throw new Error(
       `Failed to extract text from PDF: ${error instanceof Error ? error.message : "Unknown error"}`,
     );
