@@ -2,6 +2,7 @@
 
 import { Bot, User } from "lucide-react";
 import { useState } from "react";
+import Markdown from "react-markdown";
 import type { ChatMessageProps } from "@/types";
 
 export function ChatMessage({
@@ -37,9 +38,17 @@ export function ChatMessage({
         }`}
       >
         {/* Message Content */}
-        <div className="whitespace-pre-wrap break-words text-sm leading-relaxed">
-          {message.content}
-        </div>
+        {isUser ? (
+          <div className="whitespace-pre-wrap break-words text-sm leading-relaxed">
+            {message.content}
+          </div>
+        ) : (
+          <div className="break-words text-sm leading-relaxed space-y-3 [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5 [&_li]:mt-1 [&_code]:font-mono [&_pre]:overflow-x-auto">
+            {/* Images are dropped: a document could otherwise make the model
+                embed one that calls out to another site */}
+            <Markdown disallowedElements={["img"]}>{message.content}</Markdown>
+          </div>
+        )}
 
         {/* Assistant Sources — footnotes */}
         {!isUser &&

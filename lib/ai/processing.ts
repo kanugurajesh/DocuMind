@@ -69,17 +69,18 @@ async function extractTextFromPDF(buffer: Buffer): Promise<ExtractedContent> {
     // Combine all document content
     const extractedText = docs.map((doc) => doc.pageContent).join("\n\n");
 
-    // Extract metadata from the first document if available
-    const metadata = docs[0]?.metadata || {};
+    // The loader nests PDF details under `pdf`; `docs` is always one entry
+    // because the pages are merged, so it can't be used to count them
+    const pdf = docs[0]?.metadata?.pdf;
 
     return {
       text: extractedText,
       metadata: {
-        pageCount: docs.length,
+        pageCount: pdf?.totalPages,
         wordCount: countWords(extractedText),
-        title: metadata.title || undefined,
-        author: metadata.author || undefined,
-        subject: metadata.subject || undefined,
+        title: pdf?.info?.Title || undefined,
+        author: pdf?.info?.Author || undefined,
+        subject: pdf?.info?.Subject || undefined,
       },
     };
   } catch (error) {
