@@ -9,7 +9,7 @@
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-4.0-06B6D4.svg)](https://tailwindcss.com/)
 [![Qdrant](https://img.shields.io/badge/Qdrant-Vector%20DB-DC244C.svg)](https://qdrant.tech/)
 [![Neo4j](https://img.shields.io/badge/Neo4j-Knowledge%20Graph-008CC1.svg)](https://neo4j.com/)
-[![OpenAI](https://img.shields.io/badge/OpenAI%20%2F%20Ollama-LLM-412991.svg)](https://platform.openai.com/)
+[![LLM](https://img.shields.io/badge/Gemini%20%2F%20Ollama%20%2F%20OpenAI-LLM-412991.svg)](#3-one-client-swappable-inference-backends)
 
 
 </div>
@@ -164,7 +164,7 @@ flowchart TB
     FE["Frontend<br/>Next.js 15 (App Router) · React 19 · TypeScript<br/>Tailwind CSS v4 · Radix UI · Cytoscape.js<br/>Clerk or Auth.js (AUTH_MODE)"]
     BE["Backend<br/>Next.js API Routes · Auth middleware<br/>AI processing pipeline<br/>File processing (LangChain / mammoth.js)"]
     ST[("File Storage<br/>MinIO / AWS S3<br/>Presigned URLs")]
-    AI["AI Services<br/>Ollama or OpenAI<br/>Embeddings · Chat · Entity Extraction"]
+    AI["AI Services<br/>Ollama, Gemini or OpenAI<br/>Embeddings · Chat · Entity Extraction"]
     MG[("MongoDB")]
     QD[("Qdrant")]
     N4[("Neo4j")]
@@ -227,7 +227,7 @@ flowchart TD
     A["1. User Authentication<br/>Clerk or Auth.js"] --> B["2. File Upload<br/>MinIO / AWS S3"]
     B --> C["3. Background Processing"]
     C --> C1["Text extraction"]
-    C --> C2["AI analysis (Ollama / OpenAI)"]
+    C --> C2["AI analysis (Ollama / Gemini / OpenAI)"]
     C --> C3["Vector generation (Qdrant)"]
     C --> C4["Entity extraction (Neo4j)"]
     C --> C5["Metadata storage (MongoDB)"]
@@ -244,7 +244,7 @@ flowchart TD
 ```mermaid
 flowchart LR
     A["File Upload<br/>MinIO / AWS S3<br/>Presigned URLs"] --> B["Text Extraction<br/>mammoth.js (Word)<br/>LangChain PDFLoader (PDF)"]
-    B --> C["AI Processing<br/>Ollama / OpenAI<br/>Entity recognition · Topic modeling"]
+    B --> C["AI Processing<br/>Ollama / Gemini / OpenAI<br/>Entity recognition · Topic modeling"]
     C --> D[("Vector embeddings<br/>Qdrant")]
     C --> E[("Entity extraction<br/>Neo4j")]
     C --> F[("Metadata storage<br/>MongoDB")]
@@ -764,7 +764,7 @@ npm run docker:down
 1. **Database Services**: Ensure all databases are accessible
 2. **Environment Variables**: Configure production credentials
 3. **File Storage**: Set up AWS S3 bucket (or self-host MinIO with `STORAGE_MODE=local`)
-4. **AI Provider**: Configure OpenAI API access (or self-host Ollama with `AI_MODE=local`)
+4. **AI Provider**: Configure Gemini or OpenAI API access (or self-host Ollama with `AI_MODE=local`)
 5. **Authentication**: Configure Clerk for production (or self-host with `AUTH_MODE=local` + a strong `AUTH_SECRET` — note that local mode has no email verification or password reset flow, by design; add those yourself before relying on it in production)
 
 ### Recommended Platforms
@@ -866,7 +866,7 @@ If chat, embedding, or entity/topic extraction requests fail:
    ```bash
    curl http://localhost:11434/api/tags
    ```
-3. **Cloud mode issues** — check that `OPENAI_API_KEY` is correct and has available quota
+3. **Cloud mode issues** — check that `GEMINI_API_KEY` or `OPENAI_API_KEY` is correct and has available quota
 4. **Embedding dimension mismatch** — if you see Qdrant errors about vector size after switching `AI_MODE`, delete the `documind_chunks` Qdrant collection and re-upload documents (see the AI Provider setup section above)
 5. **After changing `AI_MODE`**, restart the dev server — the client is initialized once per process
 
@@ -882,7 +882,7 @@ If chat, embedding, or entity/topic extraction requests fail:
 - **MongoDB**: Ensure connection string is correct and database is accessible
 - **Neo4j**: Verify bolt:// URL and credentials are valid
 - **File Storage**: Check access credentials and bucket permissions (MinIO or AWS S3)
-- **AI Provider**: Check `AI_MODE`, Ollama connectivity, or `OPENAI_API_KEY` validity
+- **AI Provider**: Check `AI_MODE`, `CHAT_PROVIDER`, `EMBEDDING_PROVIDER`, Ollama connectivity, or API key validity
 
 ### Development Setup
 
@@ -925,7 +925,7 @@ To switch MongoDB, Qdrant, Neo4j, file storage, the AI provider, or authenticati
 | `QDRANT_MODE` | Docker Desktop (`http://localhost:6333`) | Qdrant Cloud (`QDRANT_URL` + `QDRANT_API_KEY`) |
 | `NEO4J_MODE` | Docker Desktop (`bolt://localhost:7687`) | Neo4j Aura (`NEO4J_URI` + credentials) |
 | `STORAGE_MODE` | Docker Desktop MinIO (`http://localhost:9000`) | AWS S3 (`AWS_S3_BUCKET_NAME` + credentials) |
-| `AI_MODE` | Docker Desktop Ollama (`http://localhost:11434`) | OpenAI (`OPENAI_API_KEY`) |
+| `AI_MODE` | Docker Desktop Ollama (`http://localhost:11434`) | OpenAI (`OPENAI_API_KEY`), or Gemini via `CHAT_PROVIDER` / `EMBEDDING_PROVIDER` |
 | `AUTH_MODE` (+ `NEXT_PUBLIC_AUTH_MODE`) | Self-hosted Auth.js (`AUTH_SECRET`, no container) | Clerk (`CLERK_SECRET_KEY` + publishable key) |
 
 The default for all six is `cloud` when the variable is unset in code — the shipped `.env.example` sets each to `local` for a zero-config dev setup. Switching `AI_MODE` also changes the embedding model, so `EMBEDDING_DIMENSIONS` and the Qdrant collection must be kept in sync (see the AI Provider setup section above). `AUTH_MODE` is the only one of the six needing its `NEXT_PUBLIC_` twin kept in sync too, and the only one requiring a full restart rather than a hot env reload, since it changes what renders client-side.
