@@ -1,0 +1,37 @@
+{
+  "split": "dev",
+  "embeddingModel": "nomic-embed-text",
+  "taskPrefixes": false,
+  "overlap": 50,
+  "documents": 12,
+  "questions": 120,
+  "results": [
+    {
+      "chunkSize": 500,
+      "chunks": 100,
+      "recall@1": 0.517,
+      "recall@3": 0.75,
+      "recall@5": 0.867,
+      "recall@10": 0.975,
+      "mrr": 0.665
+    },
+    {
+      "chunkSize": 250,
+      "chunks": 217,
+      "recall@1": 0.617,
+      "recall@3": 0.792,
+      "recall@5": 0.875,
+      "recall@10": 0.942,
+      "mrr": 0.723
+    },
+    {
+      "chunkSize": 150,
+      "chunks": 430,
+      "recall@1": 0.683,
+      "recall@3": 0.867,
+      "recall@5": 0.883,
+      "recall@10": 0.925,
+      "mrr": 0.773
+    }
+  ]
+}

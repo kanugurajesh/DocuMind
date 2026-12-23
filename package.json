@@ -9,6 +9,8 @@
     "format": "biome format --write",
     "build": "next build",
     "vercel-build": "next build",
+    "test": "node --import tsx --test eval/metrics.test.ts lib/ai/client.test.ts lib/ai/processing.test.ts",
+    "eval": "node --env-file-if-exists=.env.local --import tsx eval/run.ts",
     "docker:up": "node scripts/docker-services.js up",
     "docker:down": "node scripts/docker-services.js down"
   },
@@ -56,6 +58,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "tailwindcss": "^4",
+    "tsx": "^4.23.16",
     "typescript": "^5"
   }
 }

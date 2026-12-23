@@ -12,6 +12,7 @@
 
 # testing
 /coverage
+/eval/.cache
 
 # next.js
 /.next/

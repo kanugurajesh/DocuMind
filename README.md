@@ -27,7 +27,7 @@ Documind exists to answer a narrower, harder question: **can a RAG system also u
 1. A **retrieval-augmented generation pipeline** for grounded, cited natural-language Q&A over a user's documents.
 2. A **knowledge-graph extraction pipeline** that runs entity recognition, cross-document entity resolution, semantic clustering, document similarity, and topic modeling on the same chunks — turning a flat pile of files into a queryable graph of who/what/where and how they connect, rendered as an interactive visualization.
 
-Both pipelines had to run identically against a hosted LLM (OpenAI) or a fully local one (Ollama) with zero code branching at the call sites, and the whole stack had to run for free on a laptop via Docker — so the project doubled as an exercise in designing backend-agnostic infrastructure abstractions (AI client, storage client, database clients) that don't leak their provider into application code. See **AI Systems Deep Dive** below for how each pipeline actually works, with the real thresholds and models involved.
+Both pipelines had to run identically against a hosted LLM (Gemini or OpenAI) or a fully local one (Ollama) with zero code branching at the call sites, and the whole stack had to run for free on a laptop via Docker — so the project doubled as an exercise in designing backend-agnostic infrastructure abstractions (AI client, storage client, database clients) that don't leak their provider into application code. See **AI Systems Deep Dive** below for how each pipeline actually works, with the real thresholds and models involved.
 
 ### ✨ Key Features
 
@@ -84,8 +84,8 @@ This is the section worth reading closely if you're evaluating the AI/ML enginee
 flowchart TD
     A["Raw file (PDF / DOCX / TXT)"] -->|"LangChain PDFLoader · mammoth.js · plain text"| B["Extracted text + metadata<br/>title, author, page count"]
     B -->|"whitespace normalization<br/>control-char stripping"| C["Preprocessed text"]
-    C -->|"lib/ai/processing.ts :: chunkText()"| D["Sliding-window chunks<br/>500 words/chunk, 50-word overlap"]
-    D -->|"batched, 100 chunks/call<br/>rate-limit delay"| E["Embeddings<br/>Ollama nomic-embed-text (768-dim)<br/>or OpenAI text-embedding-3-small (1536-dim)"]
+    C -->|"lib/ai/processing.ts :: chunkText()"| D["Sliding-window chunks<br/>150 words/chunk, 50-word overlap"]
+    D -->|"batched, 100 chunks/call<br/>rate-limit delay"| E["Embeddings<br/>Ollama nomic-embed-text (768-dim)<br/>or Gemini gemini-embedding-001 (768-dim)<br/>or OpenAI text-embedding-3-small (1536-dim)"]
     E --> F[("Qdrant upsert<br/>cosine distance<br/>indexed on userId + docId")]
 ```
 
@@ -108,7 +108,7 @@ The same chunks feed a second, independent pipeline that builds a Neo4j graph in
 
 ```mermaid
 flowchart LR
-    A["1. Entity extraction<br/>LLM NER per chunk"] --> B["2. Co-occurrence linking<br/>COOCCURS_WITH edges"]
+    A["1. Entity extraction<br/>LLM NER per chunk group"] --> B["2. Co-occurrence linking<br/>COOCCURS_WITH edges"]
     B --> C["3. Cross-document resolution<br/>SAME_AS / SIMILAR_TO"]
     C --> D["4. Semantic clustering<br/>category-specific heuristics"]
     D --> E["5. Similarity & topics<br/>DOCUMENT_SIMILAR_TO + LLM topic modeling"]
@@ -116,8 +116,8 @@ flowchart LR
 
 | Stage | What it does | Signal / threshold |
 |---|---|---|
-| **1. Entity extraction** | Per-chunk LLM call (temperature 0.1) returns structured JSON: named entities (`PERSON` / `ORGANIZATION` / `LOCATION` / `DATE` / `MONEY` / `OTHER`) with confidence scores, plus explicit relationships between them | LLM structured output, capped at 10 entities/chunk |
-| **2. Co-occurrence linking** | Every entity pair found in the same chunk gets a `COOCCURS_WITH` edge, weighted by combined entity confidence and how close together the two mentions appear in the raw text | Character-distance proximity bonus |
+| **1. Entity extraction** | One LLM call per group of neighbouring chunks (about 500 words) returns structured JSON: named entities (`PERSON` / `ORGANIZATION` / `LOCATION` / `DATE` / `MONEY` / `OTHER`) with confidence scores, plus explicit relationships between them | LLM structured output, capped at 10 entities per call |
+| **2. Co-occurrence linking** | Every entity pair found in the same chunk group gets a `COOCCURS_WITH` edge, weighted by combined entity confidence and how close together the two mentions appear in the raw text | Character-distance proximity bonus |
 | **3. Cross-document resolution** | New entities are compared against a user's *existing* entities of the same category: exact-name match, Jaccard word overlap, person-name subset matching ("J. Smith" ⊂ "John Smith"), organization-abbreviation containment | `SAME_AS` above 0.8 similarity, `SIMILAR_TO` between 0.6–0.8 |
 | **4. Semantic clustering** | Category-specific heuristics group related entities — shared professional titles for people, shared industry terms for organizations, geographic containment for locations — plus cross-category inference (`WORKS_AT`, `LOCATED_IN`) derived from co-occurrence | `SIMILAR_TO` between 0.4–0.8 |
 | **5. Document similarity & topics** | Per-document embeddings (mean-pooled from that document's chunk vectors) are compared pairwise by cosine similarity for `DOCUMENT_SIMILAR_TO` edges; a separate LLM call clusters the whole collection into topics and assigns documents to them | Cosine similarity > 0.3 |
@@ -126,20 +126,32 @@ Stages 3–5 are triggered on demand from the graph UI ("Cluster Entities" / "An
 
 The result renders with Cytoscape.js: node size scales with degree (how connected an entity is), edge styling varies by relationship type (structural `MENTIONS`/`CONTAINS` edges recede into the background; semantic edges stay prominent), and every relationship carries its confidence score as graph data so results can be filtered by it.
 
-### 3. One client, two inference backends
+### 3. One client, swappable inference backends
 
-Every AI call in the app — chat completion, embeddings, entity extraction, topic modeling — goes through a single factory (`lib/ai/client.ts`) built on the `openai` SDK:
+Every AI call in the app — chat completion, embeddings, entity extraction, topic modeling — goes through one module (`lib/ai/client.ts`) built on the `openai` SDK. Chat and embeddings are chosen independently, so they can be mixed:
 
-```ts
-export function getOpenAIClient(): OpenAI {
-  if (aiMode === "local") {
-    return new OpenAI({ baseURL: "http://localhost:11434/v1", apiKey: "ollama" });
-  }
-  return new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
-}
-```
+| Provider | Chat | Embeddings |
+|---|---|---|
+| Ollama (local) | `qwen2.5:3b` | `nomic-embed-text` |
+| Gemini | `gemini-3.5-flash-lite` | `gemini-embedding-001` |
+| OpenAI | `gpt-4o-mini` | `text-embedding-3-small` |
 
-Ollama speaks the OpenAI `/v1` API, so switching `AI_MODE` between `local` and `cloud` is a config change, not a code change — no call site knows or cares which provider it's talking to. The same pattern extends to storage (MinIO/S3), the vector DB (Qdrant local/cloud), the graph DB (Neo4j local/Aura), and auth (Auth.js/Clerk) — each independently toggleable, all through one `docker-compose.yml` with per-service [Compose profiles](https://docs.docker.com/compose/how-tos/profiles/) (see **One Compose File, Only What You Need** below). That lets the whole stack run for $0 on a laptop during development while staying a single env var away from a fully managed cloud deployment.
+Provider differences stay inside that module: for example, `chatOptions()` adds token headroom for Gemini's hidden reasoning and leaves out `temperature`, which Gemini has deprecated.
+
+They all speak the OpenAI `/v1` API, so switching `AI_MODE`, `CHAT_PROVIDER` or `EMBEDDING_PROVIDER` is a config change, not a code change — no call site knows or cares which provider it's talking to. The same pattern extends to storage (MinIO/S3), the vector DB (Qdrant local/cloud), the graph DB (Neo4j local/Aura), and auth (Auth.js/Clerk) — each independently toggleable, all through one `docker-compose.yml` with per-service [Compose profiles](https://docs.docker.com/compose/how-tos/profiles/) (see **One Compose File, Only What You Need** below). That lets the whole stack run for $0 on a laptop during development while staying a single env var away from a fully managed cloud deployment.
+
+### 4. Evaluation
+
+`npm run eval` scores the pipeline on human-written questions from SQuAD 2.0. These are results on held-out questions, after choosing settings on a separate set:
+
+| | Before (500-word chunks) | After (150-word chunks) |
+|---|---|---|
+| Right chunk ranked first, local embeddings | 50% | **68%** |
+| Right chunk ranked first, Gemini embeddings | 70% | **78%** |
+| Correct answers, local `qwen2.5:3b` | 0% | **77%** |
+| Correct answers, `gemini-3.5-flash-lite` | 83% | **90%** |
+
+The 0% was a real bug the eval exposed: the prompt was longer than Ollama's default context window, and Ollama dropped the excess without an error. Retrieval used 120 questions and answers used 30, so small gaps aren't conclusive. Method, limitations and commands are in [eval/README.md](eval/README.md).
 
 ## 🏗️ Architecture
 
@@ -200,7 +212,7 @@ flowchart LR
 #### Backend & APIs
 - **Next.js API Routes**: RESTful endpoints
 - **Clerk**: Authentication and user management
-- **OpenAI SDK**: Embeddings, chat completion, and entity extraction — points at OpenAI or a local Ollama server (OpenAI-compatible `/v1` API), depending on `AI_MODE`
+- **OpenAI SDK**: Embeddings, chat completion, and entity extraction — points at Ollama, Gemini or OpenAI through their OpenAI-compatible APIs
 
 #### Processing Pipeline
 - **Mammoth.js**: Word document processing
@@ -249,7 +261,7 @@ Before running Documind, ensure you have:
 - **Qdrant** vector database (local Docker or Qdrant Cloud)
 - **Neo4j** graph database (local Docker or Neo4j Aura)
 - **File storage** (local Docker MinIO or AWS S3)
-- **AI provider** (local Docker Ollama or OpenAI API key)
+- **AI provider** (local Ollama, or a Gemini or OpenAI API key)
 - **Authentication** (self-hosted email/password — no external account needed, or a Clerk account for cloud mode)
 
 ### 🐳 One Compose File, Only What You Need
@@ -326,7 +338,7 @@ QDRANT_API_KEY=your_qdrant_api_key
 # Neo4j Graph Database
 # Mode: "local" (Docker Desktop, bolt://localhost:7687) | "cloud" (uses NEO4J_URI + credentials)
 NEO4J_MODE=local
-NEO4J_LOCAL_PASSWORD=neo4j
+NEO4J_LOCAL_PASSWORD=documind_local_dev
 NEO4J_URI=neo4j+s://your-instance.databases.neo4j.io
 NEO4J_USERNAME=neo4j
 NEO4J_PASSWORD=your_neo4j_password
@@ -348,11 +360,21 @@ AWS_S3_BUCKET_NAME=your-bucket-name
 # AI / LLM Configuration
 # Mode: "local" (Docker Desktop Ollama, http://localhost:11434) | "cloud" (uses OpenAI)
 AI_MODE=local
+# Optional: pick a provider per task instead of following AI_MODE
+# (ollama | gemini | openai)
+# CHAT_PROVIDER=gemini
+# EMBEDDING_PROVIDER=gemini
 OLLAMA_BASE_URL=http://localhost:11434/v1
-OLLAMA_CHAT_MODEL=llama3.1
+OLLAMA_CHAT_MODEL=qwen2.5:3b
 OLLAMA_EMBEDDING_MODEL=nomic-embed-text
 
-# OpenAI API (used when AI_MODE=cloud)
+# Gemini API (used when either provider above is "gemini"); one key covers both.
+# Google may use free-tier content to improve its products: no private documents.
+GEMINI_API_KEY=your_gemini_api_key
+GEMINI_MODEL=gemini-3.5-flash-lite
+GEMINI_EMBEDDING_MODEL=gemini-embedding-001
+
+# OpenAI API (used when a provider resolves to OpenAI, e.g. AI_MODE=cloud)
 OPENAI_API_KEY=sk-your_openai_key
 OPENAI_MODEL=gpt-4o-mini
 OPENAI_EMBEDDING_MODEL=text-embedding-3-small
@@ -360,10 +382,11 @@ OPENAI_EMBEDDING_MODEL=text-embedding-3-small
 # Application Configuration
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 MAX_FILE_SIZE_MB=10
-MAX_CHUNK_SIZE=500
+MAX_CHUNK_SIZE=150
 
 # Must match the active embedding model's output size.
 # Ollama nomic-embed-text = 768 | OpenAI text-embedding-3-small = 1536
+# Gemini gemini-embedding-001 = 768 (requested at whatever size is set here)
 EMBEDDING_DIMENSIONS=768
 ```
 
@@ -435,9 +458,9 @@ Neo4j supports two modes controlled by `NEO4J_MODE` in `.env.local`.
 Set in `.env.local`:
 ```env
 NEO4J_MODE=local
-NEO4J_LOCAL_PASSWORD=neo4j   # must match the neo4j service's NEO4J_AUTH in docker-compose.yml
+NEO4J_LOCAL_PASSWORD=documind_local_dev   # must match the neo4j service's NEO4J_AUTH in docker-compose.yml
 ```
-Then start the container (or `docker compose --profile neo4j up -d` directly) and open the browser UI (login: `neo4j` / `neo4j`):
+Then start the container (or `docker compose --profile neo4j up -d` directly) and open the browser UI (login: `neo4j` / `documind_local_dev`):
 ```bash
 npm run docker:up
 # http://localhost:7474
@@ -495,7 +518,7 @@ AWS_S3_BUCKET_NAME=your-bucket-name
 
 #### AI Provider — Local or Cloud
 
-Chat, embeddings, and entity/topic extraction all go through a single `openai` SDK client (`lib/ai/client.ts`) that supports two modes controlled by `AI_MODE` in `.env.local`. Ollama exposes an OpenAI-compatible `/v1` API, so no separate SDK is needed for local mode.
+Chat, embeddings, and entity/topic extraction all go through a single `openai` SDK client (`lib/ai/client.ts`) configured in `.env.local`: `AI_MODE` picks local or cloud, and `CHAT_PROVIDER` / `EMBEDDING_PROVIDER` optionally override it per task. Ollama exposes an OpenAI-compatible `/v1` API, so no separate SDK is needed for local mode.
 
 **Local (Docker Desktop Ollama) — recommended for development, no API costs:**
 
@@ -503,14 +526,14 @@ Set in `.env.local`:
 ```env
 AI_MODE=local
 OLLAMA_BASE_URL=http://localhost:11434/v1
-OLLAMA_CHAT_MODEL=llama3.1
+OLLAMA_CHAT_MODEL=qwen2.5:3b
 OLLAMA_EMBEDDING_MODEL=nomic-embed-text
 EMBEDDING_DIMENSIONS=768
 ```
 Then start the container (or `docker compose --profile ai up -d` directly) and pull a chat model and an embedding model — `npm run docker:up` doesn't pull models for you, since that's a one-time setup step:
 ```bash
 npm run docker:up
-docker compose --profile ai exec ollama ollama pull llama3.1
+docker compose --profile ai exec ollama ollama pull qwen2.5:3b
 docker compose --profile ai exec ollama ollama pull nomic-embed-text
 ```
 
@@ -527,7 +550,21 @@ OPENAI_EMBEDDING_MODEL=text-embedding-3-small
 EMBEDDING_DIMENSIONS=1536
 ```
 
-> **Note:** `EMBEDDING_DIMENSIONS` must match the active embedding model's output size and is only applied when the Qdrant collection (`documind_chunks`) is first created — it does **not** resize an existing collection. If you switch `AI_MODE` after documents have already been embedded, delete the `documind_chunks` collection in Qdrant and re-upload documents so vector dimensions stay consistent.
+**Cloud (Gemini) — one free-tier key for chat and embeddings:**
+
+1. Create an API key at [aistudio.google.com](https://aistudio.google.com)
+
+Set in `.env.local`:
+```env
+CHAT_PROVIDER=gemini
+EMBEDDING_PROVIDER=gemini
+GEMINI_API_KEY=your_gemini_api_key
+EMBEDDING_DIMENSIONS=768
+```
+
+`CHAT_PROVIDER` and `EMBEDDING_PROVIDER` override `AI_MODE`, so they can also be mixed, e.g. Gemini chat with local Ollama embeddings. Free-tier limits are per project and shown in AI Studio; Google may use free-tier content to improve its products, so don't upload private documents.
+
+> **Note:** `EMBEDDING_DIMENSIONS` must match the active embedding model's output size and is only applied when the Qdrant collection (`documind_chunks`) is first created — it does **not** resize an existing collection. If you switch the embedding provider after documents have already been embedded, delete the `documind_chunks` collection in Qdrant and re-upload documents so vector dimensions stay consistent.
 
 #### Authentication — Local or Cloud
 
@@ -575,6 +612,8 @@ npm run build
 npm start
 ```
 
+> **Note:** With `AUTH_MODE=local`, a production build (`npm start`) outside Vercel also needs `AUTH_TRUST_HOST=true` in `.env.local`, otherwise Auth.js rejects sign-in with `UntrustedHost`. `npm run dev` doesn't.
+
 The application will be available at `http://localhost:3000`
 
 ## 📂 Project Structure
@@ -609,7 +648,9 @@ documind/
 │   └── ui/                       # Reusable UI components
 ├── lib/                          # Utilities and configurations
 │   ├── ai/                       # AI processing modules
+│   │   ├── answer.ts             # Prompt and answer generation (shared with eval)
 │   │   ├── chat.ts               # Chat functionality
+│   │   ├── client.ts             # AI provider selection (Ollama, Gemini, OpenAI)
 │   │   ├── embeddings.ts         # Vector embeddings
 │   │   ├── entities.ts           # Entity extraction
 │   │   ├── pipeline.ts           # Processing pipeline
@@ -623,6 +664,7 @@ documind/
 │   └── storage/                  # File storage
 ├── types/                        # TypeScript definitions
 │   └── next-auth.d.ts            # Auth.js session/user type augmentation
+├── eval/                         # RAG evaluation: dataset, metrics, runner, results
 ├── scripts/
 │   └── docker-services.js        # Starts/stops only the services set to "local" mode
 ├── auth.config.ts                # Edge-safe Auth.js config (used by middleware.ts)
@@ -639,7 +681,7 @@ End-to-end flow from upload to a fully indexed, graph-linked document. The AI-sp
 1. **Upload** — verify the user session (local Auth.js or Clerk, depending on `AUTH_MODE`), save the file to local MinIO or AWS S3, create a document record in MongoDB, and hand off to background processing
 2. **Extraction & chunking** — pull text from PDF/DOCX/TXT and split it into overlapping word-windows
 3. **Embedding & vector storage** — batch-embed every chunk and upsert into Qdrant, scoped to the uploading user
-4. **Knowledge graph construction** — extract entities per chunk, link co-occurrences, resolve entities against the user's existing graph, and store everything in Neo4j with proper indexing
+4. **Knowledge graph construction** — extract entities per chunk group, link co-occurrences, resolve entities against the user's existing graph, and store everything in Neo4j with proper indexing
 5. **Status updates** — the document's `processingStatus` moves through `pending → processing → completed`/`failed`, polled live by the dashboard, with error messages surfaced on failure
 
 Note that resolving *duplicate* entities and clustering documents by similarity are collection-wide operations, so they're triggered on demand from the graph page rather than automatically per upload (see stage 3–5 of the knowledge-graph pipeline above).
@@ -694,6 +736,12 @@ npm run lint
 
 # Code formatting
 npm run format
+
+# Unit tests
+npm test
+
+# RAG evaluation (see eval/README.md)
+npm run eval -- retrieval --embed=ollama --split=test
 
 # Start only the Docker services set to "local" mode in .env.local
 npm run docker:up
@@ -787,7 +835,7 @@ If you encounter connection errors with Neo4j:
    ```bash
    npm run docker:up
    ```
-2. **Verify the container is healthy** — open `http://localhost:7474` in your browser (login: `neo4j` / `neo4j`)
+2. **Verify the container is healthy** — open `http://localhost:7474` in your browser (login: `neo4j` / `documind_local_dev`)
 3. **Password mismatch** — if you changed the default password in the browser UI, update `NEO4J_LOCAL_PASSWORD` in `.env.local` to match
 4. **Cloud mode issues** — verify `NEO4J_URI`, `NEO4J_USERNAME`, and `NEO4J_PASSWORD` match your Neo4j Aura instance
 5. **After changing `NEO4J_MODE`**, restart the dev server
@@ -811,7 +859,7 @@ If chat, embedding, or entity/topic extraction requests fail:
 1. **Switch to local mode** — set `AI_MODE=local` in `.env.local`, start the container, and pull models:
    ```bash
    npm run docker:up
-   docker compose --profile ai exec ollama ollama pull llama3.1
+   docker compose --profile ai exec ollama ollama pull qwen2.5:3b
    docker compose --profile ai exec ollama ollama pull nomic-embed-text
    ```
 2. **Verify Ollama is healthy:**
@@ -860,7 +908,7 @@ npm install
 npm run docker:up
 
 # Pull the local chat and embedding models (one-time setup)
-docker compose --profile ai exec ollama ollama pull llama3.1
+docker compose --profile ai exec ollama ollama pull qwen2.5:3b
 docker compose --profile ai exec ollama ollama pull nomic-embed-text
 
 # Run development server

@@ -1,0 +1,28 @@
+{
+  "split": "test",
+  "embeddingModel": "gemini-embedding-001",
+  "taskPrefixes": false,
+  "overlap": 50,
+  "documents": 12,
+  "questions": 120,
+  "results": [
+    {
+      "chunkSize": 500,
+      "chunks": 100,
+      "recall@1": 0.7,
+      "recall@3": 0.883,
+      "recall@5": 0.933,
+      "recall@10": 0.958,
+      "mrr": 0.797
+    },
+    {
+      "chunkSize": 150,
+      "chunks": 430,
+      "recall@1": 0.783,
+      "recall@3": 0.933,
+      "recall@5": 0.95,
+      "recall@10": 0.975,
+      "mrr": 0.857
+    }
+  ]
+}
