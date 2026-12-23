@@ -1,0 +1,424 @@
+# Setup and troubleshooting
+
+The short version is in the [README](../README.md#quick-start). This page covers every setting, both modes of each service, and common errors.
+
+- [One Compose file, only what you need](#one-compose-file-only-what-you-need)
+- [Environment variables](#environment-variables)
+- [Services](#services)
+- [Switching between local and cloud](#switching-between-local-and-cloud)
+- [Production notes](#production-notes)
+- [Troubleshooting](#troubleshooting)
+
+## One Compose file, only what you need
+
+All five backing services live in a single `docker-compose.yml`, each tagged with a [Compose profile](https://docs.docker.com/compose/how-tos/profiles/) (`mongodb`, `qdrant`, `neo4j`, `storage`, `ai`) matching its `*_MODE` variable. Running `docker compose up -d` with no profiles starts **nothing** — you activate only the services you're actually running locally.
+
+Rather than tracking which profiles to pass by hand, `npm run docker:up` reads `.env.local`, checks each `*_MODE` variable, and starts (via `docker compose --profile <x> ... up -d`) only the containers whose mode is `local` — any service set to `cloud` is left alone:
+
+```bash
+npm run docker:up     # starts only the services whose *_MODE=local in .env.local
+npm run docker:down   # stops the same set
+```
+
+For example, with `QDRANT_MODE=local` and everything else `cloud`, `npm run docker:up` runs the equivalent of `docker compose --profile qdrant up -d` — only the Qdrant container starts. You can still target profiles manually if you prefer: `docker compose --profile mongodb --profile qdrant up -d`.
+
+`AUTH_MODE` is a sixth toggle following the same `local`/`cloud` convention, but it has **no Compose profile** — local auth is a library (Auth.js), not a service, so `npm run docker:up` never starts a container for it.
+
+## Environment variables
+
+Copy the example environment file and configure your services:
+
+```bash
+cp .env.example .env.local
+```
+
+Update `.env.local` with your service credentials:
+
+```env
+# Authentication
+# Mode: "local" (self-hosted email/password via Auth.js, stored in MongoDB) | "cloud" (uses Clerk)
+AUTH_MODE=local
+NEXT_PUBLIC_AUTH_MODE=local
+# Generate with: npx auth secret
+AUTH_SECRET=generate_with_npx_auth_secret
+
+# Clerk Authentication (used when AUTH_MODE=cloud)
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_your_key
+CLERK_SECRET_KEY=sk_test_your_key
+NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in
+NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up
+NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL=/dashboard
+NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL=/dashboard
+
+# MongoDB Configuration
+# Mode: "local" (Docker Desktop, mongodb://localhost:27017/documind) | "cloud" (uses MONGODB_URI)
+MONGODB_MODE=local
+MONGODB_LOCAL_URI=mongodb://localhost:27017/documind
+MONGODB_URI=mongodb+srv://user:password@your-cluster.mongodb.net/documind
+MONGODB_DB_NAME=documind
+
+# Qdrant Vector Database
+# Mode: "local" (Docker Desktop, http://localhost:6333) | "cloud" (uses QDRANT_URL + QDRANT_API_KEY)
+QDRANT_MODE=local
+QDRANT_URL=https://your-instance.cloud.qdrant.io:6333
+QDRANT_API_KEY=your_qdrant_api_key
+
+# Neo4j Graph Database
+# Mode: "local" (Docker Desktop, bolt://localhost:7687) | "cloud" (uses NEO4J_URI + credentials)
+NEO4J_MODE=local
+NEO4J_LOCAL_PASSWORD=documind_local_dev
+NEO4J_URI=neo4j+s://your-instance.databases.neo4j.io
+NEO4J_USERNAME=neo4j
+NEO4J_PASSWORD=your_neo4j_password
+
+# File Storage
+# Mode: "local" (Docker Desktop MinIO, http://localhost:9000) | "cloud" (uses AWS S3)
+STORAGE_MODE=local
+STORAGE_LOCAL_ENDPOINT=http://localhost:9000
+STORAGE_LOCAL_ACCESS_KEY=minioadmin
+STORAGE_LOCAL_SECRET_KEY=minioadmin
+STORAGE_LOCAL_BUCKET_NAME=documind
+
+# AWS S3 Storage (used when STORAGE_MODE=cloud)
+AWS_REGION=us-east-1
+AWS_ACCESS_KEY_ID=your_aws_access_key_id
+AWS_SECRET_ACCESS_KEY=your_aws_secret_access_key
+AWS_S3_BUCKET_NAME=your-bucket-name
+
+# AI / LLM Configuration
+# Mode: "local" (Docker Desktop Ollama, http://localhost:11434) | "cloud" (uses Gemini)
+AI_MODE=local
+# Optional: pick a provider per task instead of following AI_MODE
+# (ollama | gemini)
+# CHAT_PROVIDER=gemini
+# EMBEDDING_PROVIDER=gemini
+OLLAMA_BASE_URL=http://localhost:11434/v1
+OLLAMA_CHAT_MODEL=qwen2.5:3b
+OLLAMA_EMBEDDING_MODEL=nomic-embed-text
+
+# Gemini API (used when a provider resolves to Gemini); one key covers both.
+# Google may use free-tier content to improve its products: no private documents.
+GEMINI_API_KEY=your_gemini_api_key
+GEMINI_MODEL=gemini-3.5-flash-lite
+GEMINI_EMBEDDING_MODEL=gemini-embedding-001
+
+# Application Configuration
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+MAX_FILE_SIZE_MB=10
+MAX_CHUNK_SIZE=150
+
+# Must match the active embedding model's output size.
+# Ollama nomic-embed-text = 768
+# Gemini gemini-embedding-001 = 768 (requested at whatever size is set here)
+EMBEDDING_DIMENSIONS=768
+```
+
+## Services
+
+### MongoDB — Local or Cloud
+
+MongoDB supports two modes controlled by `MONGODB_MODE` in `.env.local`.
+
+**Local (Docker Desktop) — recommended for development:**
+
+Set in `.env.local`:
+```env
+MONGODB_MODE=local
+MONGODB_LOCAL_URI=mongodb://localhost:27017/documind
+```
+Then start the container (or `docker compose --profile mongodb up -d` directly):
+```bash
+npm run docker:up
+```
+
+**Cloud (MongoDB Atlas):**
+
+1. Create a free cluster at [cloud.mongodb.com](https://cloud.mongodb.com)
+2. Copy the connection string and add your IP to the access list
+
+Set in `.env.local`:
+```env
+MONGODB_MODE=cloud
+MONGODB_URI=mongodb+srv://user:password@your-cluster.mongodb.net/documind
+```
+
+### Qdrant — Local or Cloud
+
+Qdrant supports two modes controlled by `QDRANT_MODE` in `.env.local`.
+
+**Local (Docker Desktop) — recommended for development:**
+
+Set in `.env.local`:
+```env
+QDRANT_MODE=local
+```
+Then start the container (or `docker compose --profile qdrant up -d` directly) and verify it's running:
+```bash
+npm run docker:up
+curl http://localhost:6333/healthz
+```
+
+**Cloud (Qdrant Cloud):**
+
+1. Create a free cluster at [cloud.qdrant.io](https://cloud.qdrant.io)
+2. Copy the cluster URL and API key
+
+Set in `.env.local`:
+```env
+QDRANT_MODE=cloud
+QDRANT_URL=https://your-instance.cloud.qdrant.io:6333
+QDRANT_API_KEY=your_qdrant_api_key
+```
+
+### Neo4j — Local or Cloud
+
+Neo4j supports two modes controlled by `NEO4J_MODE` in `.env.local`.
+
+**Local (Docker Desktop) — recommended for development:**
+
+Set in `.env.local`:
+```env
+NEO4J_MODE=local
+NEO4J_LOCAL_PASSWORD=documind_local_dev   # must match the neo4j service's NEO4J_AUTH in docker-compose.yml
+```
+Then start the container (or `docker compose --profile neo4j up -d` directly) and open the browser UI (login: `neo4j` / `documind_local_dev`):
+```bash
+npm run docker:up
+# http://localhost:7474
+```
+
+> **Note:** On first login Neo4j may prompt you to change the default password. If you do, update `NEO4J_LOCAL_PASSWORD` to match and restart the dev server.
+
+**Cloud (Neo4j Aura):**
+
+1. Create a free instance at [console.neo4j.io](https://console.neo4j.io)
+2. Copy the connection URI, username, and password
+
+Set in `.env.local`:
+```env
+NEO4J_MODE=cloud
+NEO4J_URI=neo4j+s://your-instance.databases.neo4j.io
+NEO4J_USERNAME=neo4j
+NEO4J_PASSWORD=your_neo4j_password
+```
+
+### File Storage — Local or Cloud
+
+File storage supports two modes controlled by `STORAGE_MODE` in `.env.local`.
+
+**Local (Docker Desktop MinIO) — recommended for development:**
+
+Set in `.env.local`:
+```env
+STORAGE_MODE=local
+STORAGE_LOCAL_ENDPOINT=http://localhost:9000
+STORAGE_LOCAL_ACCESS_KEY=minioadmin
+STORAGE_LOCAL_SECRET_KEY=minioadmin
+STORAGE_LOCAL_BUCKET_NAME=documind
+```
+Then start the container (or `docker compose --profile storage up -d` directly) and open the browser console (login: `minioadmin` / `minioadmin`):
+```bash
+npm run docker:up
+# http://localhost:9001
+```
+The bucket is created automatically on first run if it doesn't exist.
+
+**Cloud (AWS S3):**
+
+1. Create an S3 bucket in your AWS account
+2. Create an IAM user/role with read/write access to that bucket
+
+Set in `.env.local`:
+```env
+STORAGE_MODE=cloud
+AWS_REGION=us-east-1
+AWS_ACCESS_KEY_ID=your_aws_access_key_id
+AWS_SECRET_ACCESS_KEY=your_aws_secret_access_key
+AWS_S3_BUCKET_NAME=your-bucket-name
+```
+
+### AI Provider — Local or Cloud
+
+Chat, embeddings, and entity/topic extraction all go through a single `openai` SDK client (`lib/ai/client.ts`) configured in `.env.local`: `AI_MODE` picks local or cloud, and `CHAT_PROVIDER` / `EMBEDDING_PROVIDER` optionally override it per task. Ollama and Gemini both expose an OpenAI-compatible API, so one SDK covers both and no OpenAI account is needed.
+
+**Local (Docker Desktop Ollama) — recommended for development, no API costs:**
+
+Set in `.env.local`:
+```env
+AI_MODE=local
+OLLAMA_BASE_URL=http://localhost:11434/v1
+OLLAMA_CHAT_MODEL=qwen2.5:3b
+OLLAMA_EMBEDDING_MODEL=nomic-embed-text
+EMBEDDING_DIMENSIONS=768
+```
+Then start the container (or `docker compose --profile ai up -d` directly) and pull a chat model and an embedding model — `npm run docker:up` doesn't pull models for you, since that's a one-time setup step:
+```bash
+npm run docker:up
+docker compose --profile ai exec ollama ollama pull qwen2.5:3b
+docker compose --profile ai exec ollama ollama pull nomic-embed-text
+```
+
+**Cloud (Gemini) — one free-tier key for chat and embeddings:**
+
+1. Create an API key at [aistudio.google.com](https://aistudio.google.com)
+
+Set in `.env.local`:
+```env
+AI_MODE=cloud
+GEMINI_API_KEY=your_gemini_api_key
+EMBEDDING_DIMENSIONS=768
+```
+
+`CHAT_PROVIDER` and `EMBEDDING_PROVIDER` override `AI_MODE` per task (`gemini` or `ollama`), so they can also be mixed, e.g. Gemini chat with local Ollama embeddings. Free-tier limits are per project and shown in AI Studio; Google may use free-tier content to improve its products, so don't upload private documents.
+
+> **Note:** `EMBEDDING_DIMENSIONS` must match the active embedding model's output size and is only applied when the Qdrant collection (`documind_chunks`) is first created — it does **not** resize an existing collection. If you switch the embedding provider after documents have already been embedded, delete the `documind_chunks` collection in Qdrant and re-upload documents so vector dimensions stay consistent.
+
+### Authentication — Local or Cloud
+
+Authentication supports two modes controlled by `AUTH_MODE` (and its client-visible twin, `NEXT_PUBLIC_AUTH_MODE`) in `.env.local`. Unlike the other four toggles, local mode here is a **library, not a container** — [Auth.js](https://authjs.dev) (NextAuth v5) with a Credentials provider stores email/password accounts (bcrypt-hashed) in whichever MongoDB is already configured, so `npm run docker:up` has nothing extra to start for this one.
+
+**Local (self-hosted email/password) — recommended for development, no external account needed:**
+
+Generate a session secret once:
+```bash
+npx auth secret
+```
+This writes `AUTH_SECRET` into `.env.local` for you (or copy the printed value in manually).
+
+Set in `.env.local`:
+```env
+AUTH_MODE=local
+NEXT_PUBLIC_AUTH_MODE=local
+AUTH_SECRET=your_generated_secret
+```
+Then visit `/sign-up` to create the first account — no email verification or password reset flow in local mode (matching the other local modes' zero-external-service approach). Accounts are stored in the `users` collection of the active MongoDB instance.
+
+**Cloud (Clerk):**
+
+1. Create a free application at [clerk.com](https://clerk.com)
+2. Copy the publishable and secret keys
+
+Set in `.env.local`:
+```env
+AUTH_MODE=cloud
+NEXT_PUBLIC_AUTH_MODE=cloud
+NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_your_key
+CLERK_SECRET_KEY=sk_test_your_key
+```
+
+> **Note:** `AUTH_MODE` changes what gets rendered client-side (sign-in/up forms, the header's account menu), so switching it requires a full rebuild/restart of the dev server — not just an env var reload — since `NEXT_PUBLIC_*` values are inlined into the client bundle at build time.
+
+## Switching between local and cloud
+
+To switch MongoDB, Qdrant, Neo4j, file storage, the AI provider, or authentication between local and cloud, update the mode variable(s) in `.env.local`, re-run `npm run docker:up` (it starts newly-local services and leaves the rest alone — run `npm run docker:down` first if you want to stop a container you just switched away from), and restart the dev server:
+
+| Variable | `local` | `cloud` |
+|---|---|---|
+| `MONGODB_MODE` | Docker Desktop (`mongodb://localhost:27017`) | MongoDB Atlas (`MONGODB_URI`) |
+| `QDRANT_MODE` | Docker Desktop (`http://localhost:6333`) | Qdrant Cloud (`QDRANT_URL` + `QDRANT_API_KEY`) |
+| `NEO4J_MODE` | Docker Desktop (`bolt://localhost:7687`) | Neo4j Aura (`NEO4J_URI` + credentials) |
+| `STORAGE_MODE` | Docker Desktop MinIO (`http://localhost:9000`) | AWS S3 (`AWS_S3_BUCKET_NAME` + credentials) |
+| `AI_MODE` | Docker Desktop Ollama (`http://localhost:11434`) | Gemini (`GEMINI_API_KEY`) |
+| `AUTH_MODE` (+ `NEXT_PUBLIC_AUTH_MODE`) | Self-hosted Auth.js (`AUTH_SECRET`, no container) | Clerk (`CLERK_SECRET_KEY` + publishable key) |
+
+The default for all six is `cloud` when the variable is unset in code — the shipped `.env.example` sets each to `local` for a zero-config dev setup. Switching `AI_MODE` also changes the embedding model, so `EMBEDDING_DIMENSIONS` and the Qdrant collection must be kept in sync (see AI Provider above). `AUTH_MODE` is the only one of the six needing its `NEXT_PUBLIC_` twin kept in sync too, and the only one requiring a full restart rather than a hot env reload, since it changes what renders client-side.
+
+## Production notes
+
+> **Note:** With `AUTH_MODE=local`, a production build (`npm start`) outside Vercel also needs `AUTH_TRUST_HOST=true` in `.env.local`, otherwise Auth.js rejects sign-in with `UntrustedHost`. `npm run dev` doesn't.
+
+- Local auth has no email verification or password reset. Add those, or use Clerk (`AUTH_MODE=cloud`), before opening the app to real users.
+- Use a strong, unique `AUTH_SECRET`, and change the default Neo4j and MinIO passwords if those containers are reachable from outside your machine.
+- Documents are processed inside the web app after the upload response is sent, so the host must allow long-running requests. See the README's [limitations](../README.md#limitations).
+
+## Troubleshooting
+
+### Authentication Errors
+
+If sign-in/sign-up fails or protected routes won't load:
+
+1. **"Configuration" error page or middleware crash on startup** — `AUTH_SECRET` is missing or empty. Generate one with `npx auth secret` and set it in `.env.local`, then restart the dev server.
+2. **Signed in but immediately redirected to `/sign-in`** — usually a mismatch between the cookie the session was issued with and the current `AUTH_SECRET`/`AUTH_MODE`; sign out, clear cookies for `localhost:3000`, and sign in again.
+3. **"An account with this email already exists" on sign-up** — expected; go to `/sign-in` instead. Local mode has no password reset flow (by design — see Authentication above), so a forgotten password currently means creating a new account or manually updating the `users` collection in MongoDB.
+4. **Switched `AUTH_MODE` but UI didn't change** — `NEXT_PUBLIC_AUTH_MODE` is inlined into the client bundle at build time; a dev-server restart (or rebuild in production) is required, not just an env var edit.
+5. **`next build` fails mentioning the Edge Runtime** — something in `middleware.ts`'s local-mode branch is reaching `auth.ts` instead of `auth.config.ts` (e.g. through an accidental import). `auth.ts`'s Credentials provider pulls in the MongoDB driver, which isn't Edge-compatible; `middleware.ts` must only ever import `auth.config.ts`.
+
+### MongoDB Connection Errors
+
+If you encounter connection errors with MongoDB:
+
+1. **Switch to local mode** — set `MONGODB_MODE=local` in `.env.local`, then start the container:
+   ```bash
+   npm run docker:up
+   ```
+2. **Verify the container is healthy:**
+   ```bash
+   docker ps --filter name=mongodb
+   ```
+3. **Cloud mode issues** — check that `MONGODB_URI` is correct, includes the right credentials, and that your IP is on the Atlas access list
+4. **After changing `MONGODB_MODE`**, restart the dev server — the client is initialized once per process
+
+### Qdrant Connection Errors
+
+If you encounter `ENOTFOUND` or `fetch failed` errors with Qdrant:
+
+1. **Switch to local mode** — set `QDRANT_MODE=local` in `.env.local`, then start the container:
+   ```bash
+   npm run docker:up
+   ```
+2. **Verify the container is healthy:**
+   ```bash
+   curl http://localhost:6333/healthz
+   ```
+3. **Cloud mode issues** — check that `QDRANT_URL` and `QDRANT_API_KEY` are correct and the cluster is running at [cloud.qdrant.io](https://cloud.qdrant.io)
+4. **After changing `QDRANT_MODE`**, restart the dev server — the client is initialized once per process
+
+### Neo4j Connection Errors
+
+If you encounter connection errors with Neo4j:
+
+1. **Switch to local mode** — set `NEO4J_MODE=local` in `.env.local`, then start the container:
+   ```bash
+   npm run docker:up
+   ```
+2. **Verify the container is healthy** — open `http://localhost:7474` in your browser (login: `neo4j` / `documind_local_dev`)
+3. **Password mismatch** — if you changed the default password in the browser UI, update `NEO4J_LOCAL_PASSWORD` in `.env.local` to match
+4. **Cloud mode issues** — verify `NEO4J_URI`, `NEO4J_USERNAME`, and `NEO4J_PASSWORD` match your Neo4j Aura instance
+5. **After changing `NEO4J_MODE`**, restart the dev server
+
+### File Storage Errors
+
+If uploads or downloads fail with connection or credential errors:
+
+1. **Switch to local mode** — set `STORAGE_MODE=local` in `.env.local`, then start the container:
+   ```bash
+   npm run docker:up
+   ```
+2. **Verify the container is healthy** — open `http://localhost:9001` in your browser (login: `minioadmin` / `minioadmin`)
+3. **Cloud mode issues** — check that `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_S3_BUCKET_NAME` are correct and the IAM user has read/write access to the bucket
+4. **After changing `STORAGE_MODE`**, restart the dev server — the client is initialized once per process
+
+### AI Provider Errors
+
+If chat, embedding, or entity/topic extraction requests fail:
+
+1. **Switch to local mode** — set `AI_MODE=local` in `.env.local`, start the container, and pull models:
+   ```bash
+   npm run docker:up
+   docker compose --profile ai exec ollama ollama pull qwen2.5:3b
+   docker compose --profile ai exec ollama ollama pull nomic-embed-text
+   ```
+2. **Verify Ollama is healthy:**
+   ```bash
+   curl http://localhost:11434/api/tags
+   ```
+3. **Cloud mode issues** — check that `GEMINI_API_KEY` is correct and has available quota
+4. **Embedding dimension mismatch** — if you see Qdrant errors about vector size after switching `AI_MODE`, delete the `documind_chunks` Qdrant collection and re-upload documents (see AI Provider above)
+5. **After changing `AI_MODE`**, restart the dev server — the client is initialized once per process
+
+### Graph Visualization Issues
+
+- **No Connections Visible**: Check that documents have been processed and entities extracted
+- **Cluttered Graph**: Turn off "Show node names" for a cleaner view, or hover individual nodes/edges to reveal names on demand
+- **Performance Issues**: Reduce max nodes limit in the filters panel
+- **Layout Problems**: Use graph controls (fit to view, center, reset zoom) to optimize display
