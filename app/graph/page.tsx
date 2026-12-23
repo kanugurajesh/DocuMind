@@ -1,7 +1,7 @@
 "use client";
 
 import axios from "axios";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GraphVisualization } from "@/components/graph/GraphVisualization";
 import { AppLayout } from "@/components/layout/app-layout";
 import { useAuthUser } from "@/lib/auth/client";
@@ -25,11 +25,15 @@ export default function GraphPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
 
-  // Close tools menu when clicking outside
+  // Close tools menu when clicking outside. Clicks inside must be ignored here:
+  // closing first would unmount the menu item before its own handler ran.
+  const toolsRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!toolsOpen) return;
-    const close = () => setToolsOpen(false);
-    document.addEventListener("click", close, { capture: true, once: true });
+    const close = (event: MouseEvent) => {
+      if (!toolsRef.current?.contains(event.target as Node)) setToolsOpen(false);
+    };
+    document.addEventListener("click", close, { capture: true });
     return () => document.removeEventListener("click", close, { capture: true });
   }, [toolsOpen]);
 
@@ -43,6 +47,9 @@ export default function GraphPage() {
       }
       if (filters.maxNodes) {
         params.append("maxNodes", filters.maxNodes.toString());
+      }
+      if (filters.showChunks) {
+        params.append("includeChunks", "true");
       }
 
       const response = await axios.get(`/api/graph?${params.toString()}`);
@@ -64,7 +71,7 @@ export default function GraphPage() {
     } finally {
       setLoading(false);
     }
-  }, [filters]);
+  }, [filters.entityTypes, filters.maxNodes, filters.showChunks]);
 
   // Load graph data
   useEffect(() => {
@@ -162,7 +169,7 @@ export default function GraphPage() {
   const handleNodeClick = (nodeId: string, _nodeType: string) => {
     if (graphData) {
       const node = graphData.nodes.find((n) => n.id === nodeId);
-      setSelectedNode(node);
+      setSelectedNode(node ?? null);
     }
   };
 
@@ -171,44 +178,9 @@ export default function GraphPage() {
 
   const filteredGraphData = useMemo(() => {
     if (!graphData) return null;
-    if (filters.showChunks) return graphData;
-
-    const chunkIds = new Set(graphData.nodes.filter(n => n.type === "Chunk").map(n => n.id));
-
-    // Collapse Doc→Chunk→Entity paths into direct Doc→Entity virtual edges
-    const chunkToDoc = new Map<string, string>();
-    const chunkToEntities = new Map<string, Set<string>>();
-    for (const edge of graphData.edges) {
-      if (edge.type === "CONTAINS" && chunkIds.has(edge.endNodeId)) {
-        chunkToDoc.set(edge.endNodeId, edge.startNodeId);
-      }
-      if (edge.type === "MENTIONS" && chunkIds.has(edge.startNodeId)) {
-        if (!chunkToEntities.has(edge.startNodeId)) chunkToEntities.set(edge.startNodeId, new Set());
-        chunkToEntities.get(edge.startNodeId)!.add(edge.endNodeId);
-      }
-    }
-
-    const virtualEdges: any[] = [];
-    const seen = new Set<string>();
-    for (const [chunkId, entityIds] of chunkToEntities) {
-      const docId = chunkToDoc.get(chunkId);
-      if (!docId) continue;
-      for (const entityId of entityIds) {
-        const key = `${docId}--${entityId}`;
-        if (!seen.has(key)) {
-          seen.add(key);
-          virtualEdges.push({ startNodeId: docId, endNodeId: entityId, type: "MENTIONS", id: key });
-        }
-      }
-    }
-
-    const nonChunkEdges = graphData.edges.filter(
-      e => !chunkIds.has(e.startNodeId) && !chunkIds.has(e.endNodeId)
-    );
-
     // Split co-occurrence edges out — they explode into a full mesh
-    const coocEdges = nonChunkEdges.filter(e => e.type === "COOCCURS_WITH");
-    const otherEdges = nonChunkEdges.filter(e => e.type !== "COOCCURS_WITH");
+    const coocEdges = graphData.edges.filter(e => e.type === "COOCCURS_WITH");
+    const otherEdges = graphData.edges.filter(e => e.type !== "COOCCURS_WITH");
 
     let visibleCoocEdges: typeof coocEdges = [];
     if (filters.showCooccurrence) {
@@ -227,10 +199,12 @@ export default function GraphPage() {
     }
 
     return {
-      nodes: graphData.nodes.filter(n => n.type !== "Chunk"),
-      edges: [...otherEdges, ...visibleCoocEdges, ...virtualEdges],
+      nodes: graphData.nodes,
+      edges: [...otherEdges, ...visibleCoocEdges],
     };
-  }, [graphData, filters.showChunks, filters.showCooccurrence]);
+  }, [graphData, filters.showCooccurrence]);
+
+  const panelOpen = sidebarOpen || selectedNode !== null;
 
   const toggleEntityTypeFilter = (entityType: string) => {
     setFilters((prev) => ({
@@ -306,7 +280,7 @@ export default function GraphPage() {
             </button>
 
             {/* Tools dropdown */}
-            <div className="relative">
+            <div className="relative" ref={toolsRef}>
               <button
                 onClick={() => setToolsOpen(v => !v)}
                 disabled={loading}
@@ -414,10 +388,10 @@ export default function GraphPage() {
           </div>
         )}
 
-        <div className={`grid grid-cols-1 gap-6 ${sidebarOpen ? "lg:grid-cols-4" : ""}`}>
+        <div className={`grid grid-cols-1 gap-6 ${panelOpen ? "lg:grid-cols-4" : ""}`}>
           {/* Filters Sidebar */}
-          {sidebarOpen && <div className="lg:col-span-1">
-            <div className="card-index p-6">
+          {panelOpen && <div className="lg:col-span-1">
+            {sidebarOpen && <div className="card-index p-6">
               <h3 className="font-display text-lg font-semibold text-enhanced mb-4">
                 Filters
               </h3>
@@ -558,14 +532,23 @@ export default function GraphPage() {
                   </div>
                 </div>
               )}
-            </div>
+            </div>}
 
             {/* Selected Node Info */}
             {selectedNode && (
-              <div className="card-index p-6 mt-6">
-                <h3 className="font-display text-lg font-semibold text-enhanced mb-4">
-                  Node Details
-                </h3>
+              <div className={`card-index p-6 ${sidebarOpen ? "mt-6" : ""}`}>
+                <div className="flex items-start justify-between mb-4">
+                  <h3 className="font-display text-lg font-semibold text-enhanced">
+                    Node Details
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedNode(null)}
+                    className="text-sm text-muted-foreground hover:text-foreground"
+                  >
+                    Close
+                  </button>
+                </div>
                 <div className="space-y-1 text-sm">
                   <div className="flex justify-between items-center p-2 border-b border-border">
                     <span className="text-muted-foreground">Type</span>
@@ -593,6 +576,12 @@ export default function GraphPage() {
                       </div>
                     </>
                   )}
+                  {selectedNode.type === "Topic" && (
+                    <div className="p-2">
+                      <p className="font-semibold text-foreground">{selectedNode.name}</p>
+                      <p className="text-muted-foreground mt-1">{selectedNode.description}</p>
+                    </div>
+                  )}
                   {selectedNode.type === "Chunk" && (
                     <div className="flex justify-between items-center p-2">
                       <span className="text-muted-foreground">Index</span>
@@ -605,7 +594,7 @@ export default function GraphPage() {
           </div>}
 
           {/* Graph Visualization */}
-          <div className={sidebarOpen ? "lg:col-span-3" : "col-span-full"}>
+          <div className={panelOpen ? "lg:col-span-3" : "col-span-full"}>
             <div className="card-index p-6">
               {loading ? (
                 <div className="flex items-center justify-center h-96">

@@ -9,7 +9,7 @@
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind-4.0-06B6D4.svg)](https://tailwindcss.com/)
 [![Qdrant](https://img.shields.io/badge/Qdrant-Vector%20DB-DC244C.svg)](https://qdrant.tech/)
 [![Neo4j](https://img.shields.io/badge/Neo4j-Knowledge%20Graph-008CC1.svg)](https://neo4j.com/)
-[![LLM](https://img.shields.io/badge/Gemini%20%2F%20Ollama%20%2F%20OpenAI-LLM-412991.svg)](#3-one-client-swappable-inference-backends)
+[![LLM](https://img.shields.io/badge/Gemini%20%2F%20Ollama-LLM-412991.svg)](#3-one-client-swappable-inference-backends)
 
 
 </div>
@@ -27,7 +27,7 @@ Documind exists to answer a narrower, harder question: **can a RAG system also u
 1. A **retrieval-augmented generation pipeline** for grounded, cited natural-language Q&A over a user's documents.
 2. A **knowledge-graph extraction pipeline** that runs entity recognition, cross-document entity resolution, semantic clustering, document similarity, and topic modeling on the same chunks — turning a flat pile of files into a queryable graph of who/what/where and how they connect, rendered as an interactive visualization.
 
-Both pipelines had to run identically against a hosted LLM (Gemini or OpenAI) or a fully local one (Ollama) with zero code branching at the call sites, and the whole stack had to run for free on a laptop via Docker — so the project doubled as an exercise in designing backend-agnostic infrastructure abstractions (AI client, storage client, database clients) that don't leak their provider into application code. See **AI Systems Deep Dive** below for how each pipeline actually works, with the real thresholds and models involved.
+Both pipelines had to run identically against a hosted LLM (Gemini) or a fully local one (Ollama) with zero code branching at the call sites, and the whole stack had to run for free on a laptop via Docker — so the project doubled as an exercise in designing backend-agnostic infrastructure abstractions (AI client, storage client, database clients) that don't leak their provider into application code. See **AI Systems Deep Dive** below for how each pipeline actually works, with the real thresholds and models involved.
 
 ### ✨ Key Features
 
@@ -85,7 +85,7 @@ flowchart TD
     A["Raw file (PDF / DOCX / TXT)"] -->|"LangChain PDFLoader · mammoth.js · plain text"| B["Extracted text + metadata<br/>title, author, page count"]
     B -->|"whitespace normalization<br/>control-char stripping"| C["Preprocessed text"]
     C -->|"lib/ai/processing.ts :: chunkText()"| D["Sliding-window chunks<br/>150 words/chunk, 50-word overlap"]
-    D -->|"batched, 100 chunks/call<br/>rate-limit delay"| E["Embeddings<br/>Ollama nomic-embed-text (768-dim)<br/>or Gemini gemini-embedding-001 (768-dim)<br/>or OpenAI text-embedding-3-small (1536-dim)"]
+    D -->|"batched, 100 chunks/call<br/>rate-limit delay"| E["Embeddings<br/>Ollama nomic-embed-text (768-dim)<br/>or Gemini gemini-embedding-001 (768-dim)"]
     E --> F[("Qdrant upsert<br/>cosine distance<br/>indexed on userId + docId")]
 ```
 
@@ -116,13 +116,13 @@ flowchart LR
 
 | Stage | What it does | Signal / threshold |
 |---|---|---|
-| **1. Entity extraction** | One LLM call per group of neighbouring chunks (about 500 words) returns structured JSON: named entities (`PERSON` / `ORGANIZATION` / `LOCATION` / `DATE` / `MONEY` / `OTHER`) with confidence scores, plus explicit relationships between them | LLM structured output, capped at 10 entities per call |
+| **1. Entity extraction** | One LLM call per group of neighbouring chunks (about 500 words) returns structured JSON: named entities (`PERSON` / `ORGANIZATION` / `LOCATION` / `DATE` / `MONEY` / `OTHER`) with confidence scores, plus explicit relationships between them. Each name becomes one node per user, shared by every chunk and document that mentions it | LLM structured output, capped at 10 entities per call |
 | **2. Co-occurrence linking** | Every entity pair found in the same chunk group gets a `COOCCURS_WITH` edge, weighted by combined entity confidence and how close together the two mentions appear in the raw text | Character-distance proximity bonus |
-| **3. Cross-document resolution** | New entities are compared against a user's *existing* entities of the same category: exact-name match, Jaccard word overlap, person-name subset matching ("J. Smith" ⊂ "John Smith"), organization-abbreviation containment | `SAME_AS` above 0.8 similarity, `SIMILAR_TO` between 0.6–0.8 |
-| **4. Semantic clustering** | Category-specific heuristics group related entities — shared professional titles for people, shared industry terms for organizations, geographic containment for locations — plus cross-category inference (`WORKS_AT`, `LOCATED_IN`) derived from co-occurrence | `SIMILAR_TO` between 0.4–0.8 |
-| **5. Document similarity & topics** | Per-document embeddings (mean-pooled from that document's chunk vectors) are compared pairwise by cosine similarity for `DOCUMENT_SIMILAR_TO` edges; a separate LLM call clusters the whole collection into topics and assigns documents to them | Cosine similarity > 0.3 |
+| **3. Cross-document resolution** | Identical names (ignoring case and punctuation) already share a node, which is what connects documents to each other. The remaining new names are compared against a user's *existing* entities of the same category by Jaccard word overlap | `SAME_AS` above 0.8 similarity, `SIMILAR_TO` between 0.6–0.8 |
+| **4. Semantic clustering** | Heuristics group related entities — word overlap, shorter forms of a person or organization name ("Woodward" / "Ralph Woodward"), shared professional titles for people, shared industry terms for organizations, geographic containment for locations — plus cross-category inference (`WORKS_AT`, `LOCATED_IN`) guessed from co-occurrence, so stored but not drawn in the graph view | `SIMILAR_TO` between 0.4–0.8 |
+| **5. Document similarity & topics** | Per-document embeddings (mean-pooled from that document's chunk vectors) are compared pairwise by cosine similarity for `DOCUMENT_SIMILAR_TO` edges; a separate LLM call clusters the whole collection into topics and assigns documents to them | Cosine similarity > 0.7 |
 
-Stages 3–5 are triggered on demand from the graph UI ("Cluster Entities" / "Analyze Doc Similarity" / "Extract Topics") rather than automatically on every upload, since they're collection-wide operations — re-running them after adding a new document lets the graph re-resolve entities against the *whole* corpus, not just the new file.
+Stages 1–3 run on every upload. Stages 4–5 are triggered on demand from the graph UI ("Cluster Entities" / "Analyze Doc Similarity" / "Extract Topics") since they're collection-wide operations — re-run them after adding a new document to cover the *whole* corpus, not just the new file.
 
 The result renders with Cytoscape.js: node size scales with degree (how connected an entity is), edge styling varies by relationship type (structural `MENTIONS`/`CONTAINS` edges recede into the background; semantic edges stay prominent), and every relationship carries its confidence score as graph data so results can be filtered by it.
 
@@ -134,11 +134,10 @@ Every AI call in the app — chat completion, embeddings, entity extraction, top
 |---|---|---|
 | Ollama (local) | `qwen2.5:3b` | `nomic-embed-text` |
 | Gemini | `gemini-3.5-flash-lite` | `gemini-embedding-001` |
-| OpenAI | `gpt-4o-mini` | `text-embedding-3-small` |
 
 Provider differences stay inside that module: for example, `chatOptions()` adds token headroom for Gemini's hidden reasoning and leaves out `temperature`, which Gemini has deprecated.
 
-They all speak the OpenAI `/v1` API, so switching `AI_MODE`, `CHAT_PROVIDER` or `EMBEDDING_PROVIDER` is a config change, not a code change — no call site knows or cares which provider it's talking to. The same pattern extends to storage (MinIO/S3), the vector DB (Qdrant local/cloud), the graph DB (Neo4j local/Aura), and auth (Auth.js/Clerk) — each independently toggleable, all through one `docker-compose.yml` with per-service [Compose profiles](https://docs.docker.com/compose/how-tos/profiles/) (see **One Compose File, Only What You Need** below). That lets the whole stack run for $0 on a laptop during development while staying a single env var away from a fully managed cloud deployment.
+Both speak the OpenAI `/v1` API, so switching `AI_MODE`, `CHAT_PROVIDER` or `EMBEDDING_PROVIDER` is a config change, not a code change — no call site knows or cares which provider it's talking to. The same pattern extends to storage (MinIO/S3), the vector DB (Qdrant local/cloud), the graph DB (Neo4j local/Aura), and auth (Auth.js/Clerk) — each independently toggleable, all through one `docker-compose.yml` with per-service [Compose profiles](https://docs.docker.com/compose/how-tos/profiles/) (see **One Compose File, Only What You Need** below). That lets the whole stack run for $0 on a laptop during development while staying a single env var away from a fully managed cloud deployment.
 
 ### 4. Evaluation
 
@@ -164,7 +163,7 @@ flowchart TB
     FE["Frontend<br/>Next.js 15 (App Router) · React 19 · TypeScript<br/>Tailwind CSS v4 · Radix UI · Cytoscape.js<br/>Clerk or Auth.js (AUTH_MODE)"]
     BE["Backend<br/>Next.js API Routes · Auth middleware<br/>AI processing pipeline<br/>File processing (LangChain / mammoth.js)"]
     ST[("File Storage<br/>MinIO / AWS S3<br/>Presigned URLs")]
-    AI["AI Services<br/>Ollama, Gemini or OpenAI<br/>Embeddings · Chat · Entity Extraction"]
+    AI["AI Services<br/>Ollama or Gemini<br/>Embeddings · Chat · Entity Extraction"]
     MG[("MongoDB")]
     QD[("Qdrant")]
     N4[("Neo4j")]
@@ -212,7 +211,7 @@ flowchart LR
 #### Backend & APIs
 - **Next.js API Routes**: RESTful endpoints
 - **Clerk**: Authentication and user management
-- **OpenAI SDK**: Embeddings, chat completion, and entity extraction — points at Ollama, Gemini or OpenAI through their OpenAI-compatible APIs
+- **OpenAI SDK**: Embeddings, chat completion, and entity extraction — used only as a client library, pointed at Ollama or Gemini through their OpenAI-compatible APIs
 
 #### Processing Pipeline
 - **Mammoth.js**: Word document processing
@@ -227,7 +226,7 @@ flowchart TD
     A["1. User Authentication<br/>Clerk or Auth.js"] --> B["2. File Upload<br/>MinIO / AWS S3"]
     B --> C["3. Background Processing"]
     C --> C1["Text extraction"]
-    C --> C2["AI analysis (Ollama / Gemini / OpenAI)"]
+    C --> C2["AI analysis (Ollama / Gemini)"]
     C --> C3["Vector generation (Qdrant)"]
     C --> C4["Entity extraction (Neo4j)"]
     C --> C5["Metadata storage (MongoDB)"]
@@ -244,7 +243,7 @@ flowchart TD
 ```mermaid
 flowchart LR
     A["File Upload<br/>MinIO / AWS S3<br/>Presigned URLs"] --> B["Text Extraction<br/>mammoth.js (Word)<br/>LangChain PDFLoader (PDF)"]
-    B --> C["AI Processing<br/>Ollama / Gemini / OpenAI<br/>Entity recognition · Topic modeling"]
+    B --> C["AI Processing<br/>Ollama / Gemini<br/>Entity recognition · Topic modeling"]
     C --> D[("Vector embeddings<br/>Qdrant")]
     C --> E[("Entity extraction<br/>Neo4j")]
     C --> F[("Metadata storage<br/>MongoDB")]
@@ -261,7 +260,7 @@ Before running Documind, ensure you have:
 - **Qdrant** vector database (local Docker or Qdrant Cloud)
 - **Neo4j** graph database (local Docker or Neo4j Aura)
 - **File storage** (local Docker MinIO or AWS S3)
-- **AI provider** (local Ollama, or a Gemini or OpenAI API key)
+- **AI provider** (local Ollama, or a Gemini API key)
 - **Authentication** (self-hosted email/password — no external account needed, or a Clerk account for cloud mode)
 
 ### 🐳 One Compose File, Only What You Need
@@ -358,26 +357,21 @@ AWS_SECRET_ACCESS_KEY=your_aws_secret_access_key
 AWS_S3_BUCKET_NAME=your-bucket-name
 
 # AI / LLM Configuration
-# Mode: "local" (Docker Desktop Ollama, http://localhost:11434) | "cloud" (uses OpenAI)
+# Mode: "local" (Docker Desktop Ollama, http://localhost:11434) | "cloud" (uses Gemini)
 AI_MODE=local
 # Optional: pick a provider per task instead of following AI_MODE
-# (ollama | gemini | openai)
+# (ollama | gemini)
 # CHAT_PROVIDER=gemini
 # EMBEDDING_PROVIDER=gemini
 OLLAMA_BASE_URL=http://localhost:11434/v1
 OLLAMA_CHAT_MODEL=qwen2.5:3b
 OLLAMA_EMBEDDING_MODEL=nomic-embed-text
 
-# Gemini API (used when either provider above is "gemini"); one key covers both.
+# Gemini API (used when a provider resolves to Gemini); one key covers both.
 # Google may use free-tier content to improve its products: no private documents.
 GEMINI_API_KEY=your_gemini_api_key
 GEMINI_MODEL=gemini-3.5-flash-lite
 GEMINI_EMBEDDING_MODEL=gemini-embedding-001
-
-# OpenAI API (used when a provider resolves to OpenAI, e.g. AI_MODE=cloud)
-OPENAI_API_KEY=sk-your_openai_key
-OPENAI_MODEL=gpt-4o-mini
-OPENAI_EMBEDDING_MODEL=text-embedding-3-small
 
 # Application Configuration
 NEXT_PUBLIC_APP_URL=http://localhost:3000
@@ -385,7 +379,7 @@ MAX_FILE_SIZE_MB=10
 MAX_CHUNK_SIZE=150
 
 # Must match the active embedding model's output size.
-# Ollama nomic-embed-text = 768 | OpenAI text-embedding-3-small = 1536
+# Ollama nomic-embed-text = 768
 # Gemini gemini-embedding-001 = 768 (requested at whatever size is set here)
 EMBEDDING_DIMENSIONS=768
 ```
@@ -518,7 +512,7 @@ AWS_S3_BUCKET_NAME=your-bucket-name
 
 #### AI Provider — Local or Cloud
 
-Chat, embeddings, and entity/topic extraction all go through a single `openai` SDK client (`lib/ai/client.ts`) configured in `.env.local`: `AI_MODE` picks local or cloud, and `CHAT_PROVIDER` / `EMBEDDING_PROVIDER` optionally override it per task. Ollama exposes an OpenAI-compatible `/v1` API, so no separate SDK is needed for local mode.
+Chat, embeddings, and entity/topic extraction all go through a single `openai` SDK client (`lib/ai/client.ts`) configured in `.env.local`: `AI_MODE` picks local or cloud, and `CHAT_PROVIDER` / `EMBEDDING_PROVIDER` optionally override it per task. Ollama and Gemini both expose an OpenAI-compatible API, so one SDK covers both and no OpenAI account is needed.
 
 **Local (Docker Desktop Ollama) — recommended for development, no API costs:**
 
@@ -537,32 +531,18 @@ docker compose --profile ai exec ollama ollama pull qwen2.5:3b
 docker compose --profile ai exec ollama ollama pull nomic-embed-text
 ```
 
-**Cloud (OpenAI):**
-
-1. Create an API key at [platform.openai.com](https://platform.openai.com)
-
-Set in `.env.local`:
-```env
-AI_MODE=cloud
-OPENAI_API_KEY=sk-your_openai_key
-OPENAI_MODEL=gpt-4o-mini
-OPENAI_EMBEDDING_MODEL=text-embedding-3-small
-EMBEDDING_DIMENSIONS=1536
-```
-
 **Cloud (Gemini) — one free-tier key for chat and embeddings:**
 
 1. Create an API key at [aistudio.google.com](https://aistudio.google.com)
 
 Set in `.env.local`:
 ```env
-CHAT_PROVIDER=gemini
-EMBEDDING_PROVIDER=gemini
+AI_MODE=cloud
 GEMINI_API_KEY=your_gemini_api_key
 EMBEDDING_DIMENSIONS=768
 ```
 
-`CHAT_PROVIDER` and `EMBEDDING_PROVIDER` override `AI_MODE`, so they can also be mixed, e.g. Gemini chat with local Ollama embeddings. Free-tier limits are per project and shown in AI Studio; Google may use free-tier content to improve its products, so don't upload private documents.
+`CHAT_PROVIDER` and `EMBEDDING_PROVIDER` override `AI_MODE` per task (`gemini` or `ollama`), so they can also be mixed, e.g. Gemini chat with local Ollama embeddings. Free-tier limits are per project and shown in AI Studio; Google may use free-tier content to improve its products, so don't upload private documents.
 
 > **Note:** `EMBEDDING_DIMENSIONS` must match the active embedding model's output size and is only applied when the Qdrant collection (`documind_chunks`) is first created — it does **not** resize an existing collection. If you switch the embedding provider after documents have already been embedded, delete the `documind_chunks` collection in Qdrant and re-upload documents so vector dimensions stay consistent.
 
@@ -650,7 +630,7 @@ documind/
 │   ├── ai/                       # AI processing modules
 │   │   ├── answer.ts             # Prompt and answer generation (shared with eval)
 │   │   ├── chat.ts               # Chat functionality
-│   │   ├── client.ts             # AI provider selection (Ollama, Gemini, OpenAI)
+│   │   ├── client.ts             # AI provider selection (Ollama, Gemini)
 │   │   ├── embeddings.ts         # Vector embeddings
 │   │   ├── entities.ts           # Entity extraction
 │   │   ├── pipeline.ts           # Processing pipeline
@@ -684,7 +664,7 @@ End-to-end flow from upload to a fully indexed, graph-linked document. The AI-sp
 4. **Knowledge graph construction** — extract entities per chunk group, link co-occurrences, resolve entities against the user's existing graph, and store everything in Neo4j with proper indexing
 5. **Status updates** — the document's `processingStatus` moves through `pending → processing → completed`/`failed`, polled live by the dashboard, with error messages surfaced on failure
 
-Note that resolving *duplicate* entities and clustering documents by similarity are collection-wide operations, so they're triggered on demand from the graph page rather than automatically per upload (see stage 3–5 of the knowledge-graph pipeline above).
+Note that clustering entities, comparing documents and extracting topics are collection-wide operations, so they're triggered on demand from the graph page rather than automatically per upload (see stages 4–5 of the knowledge-graph pipeline above).
 
 ## 🔍 Search & Q&A System
 
@@ -764,7 +744,7 @@ npm run docker:down
 1. **Database Services**: Ensure all databases are accessible
 2. **Environment Variables**: Configure production credentials
 3. **File Storage**: Set up AWS S3 bucket (or self-host MinIO with `STORAGE_MODE=local`)
-4. **AI Provider**: Configure Gemini or OpenAI API access (or self-host Ollama with `AI_MODE=local`)
+4. **AI Provider**: Configure Gemini API access (or self-host Ollama with `AI_MODE=local`)
 5. **Authentication**: Configure Clerk for production (or self-host with `AUTH_MODE=local` + a strong `AUTH_SECRET` — note that local mode has no email verification or password reset flow, by design; add those yourself before relying on it in production)
 
 ### Recommended Platforms
@@ -866,7 +846,7 @@ If chat, embedding, or entity/topic extraction requests fail:
    ```bash
    curl http://localhost:11434/api/tags
    ```
-3. **Cloud mode issues** — check that `GEMINI_API_KEY` or `OPENAI_API_KEY` is correct and has available quota
+3. **Cloud mode issues** — check that `GEMINI_API_KEY` is correct and has available quota
 4. **Embedding dimension mismatch** — if you see Qdrant errors about vector size after switching `AI_MODE`, delete the `documind_chunks` Qdrant collection and re-upload documents (see the AI Provider setup section above)
 5. **After changing `AI_MODE`**, restart the dev server — the client is initialized once per process
 
@@ -925,7 +905,7 @@ To switch MongoDB, Qdrant, Neo4j, file storage, the AI provider, or authenticati
 | `QDRANT_MODE` | Docker Desktop (`http://localhost:6333`) | Qdrant Cloud (`QDRANT_URL` + `QDRANT_API_KEY`) |
 | `NEO4J_MODE` | Docker Desktop (`bolt://localhost:7687`) | Neo4j Aura (`NEO4J_URI` + credentials) |
 | `STORAGE_MODE` | Docker Desktop MinIO (`http://localhost:9000`) | AWS S3 (`AWS_S3_BUCKET_NAME` + credentials) |
-| `AI_MODE` | Docker Desktop Ollama (`http://localhost:11434`) | OpenAI (`OPENAI_API_KEY`), or Gemini via `CHAT_PROVIDER` / `EMBEDDING_PROVIDER` |
+| `AI_MODE` | Docker Desktop Ollama (`http://localhost:11434`) | Gemini (`GEMINI_API_KEY`) |
 | `AUTH_MODE` (+ `NEXT_PUBLIC_AUTH_MODE`) | Self-hosted Auth.js (`AUTH_SECRET`, no container) | Clerk (`CLERK_SECRET_KEY` + publishable key) |
 
 The default for all six is `cloud` when the variable is unset in code — the shipped `.env.example` sets each to `local` for a zero-config dev setup. Switching `AI_MODE` also changes the embedding model, so `EMBEDDING_DIMENSIONS` and the Qdrant collection must be kept in sync (see the AI Provider setup section above). `AUTH_MODE` is the only one of the six needing its `NEXT_PUBLIC_` twin kept in sync too, and the only one requiring a full restart rather than a hot env reload, since it changes what renders client-side.

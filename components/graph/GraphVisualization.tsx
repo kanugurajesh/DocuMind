@@ -31,6 +31,15 @@ export function GraphVisualization({
   const [legendOpen, setLegendOpen] = useState(false);
   const showNodeLabelsRef = useRef(showNodeLabels);
 
+  // Read through refs so that new handler functions on a parent re-render
+  // don't tear down the graph and run the layout again
+  const onNodeClickRef = useRef(onNodeClick);
+  const onEdgeClickRef = useRef(onEdgeClick);
+  useEffect(() => {
+    onNodeClickRef.current = onNodeClick;
+    onEdgeClickRef.current = onEdgeClick;
+  });
+
   const getNodeLabel = useCallback((node: any) => {
     switch (node.type) {
       case "Document":
@@ -44,6 +53,14 @@ export function GraphVisualization({
       default:
         return node.id || "Node";
     }
+  }, []);
+
+  // Similarity links show their score, e.g. "DOCUMENT SIMILAR TO 74%"
+  const getEdgeLabel = useCallback((edge: any) => {
+    const name = edge.type.replaceAll("_", " ");
+    return edge.type.endsWith("SIMILAR_TO") && edge.similarity
+      ? `${name} ${Math.round(edge.similarity * 100)}%`
+      : name;
   }, []);
 
   useEffect(() => {
@@ -86,7 +103,7 @@ export function GraphVisualization({
           id,
           source: edge.startNodeId,
           target: edge.endNodeId,
-          label: edge.type,
+          label: getEdgeLabel(edge),
         },
       })),
     ];
@@ -102,7 +119,8 @@ export function GraphVisualization({
           style: {
             "background-color": "#666",
             label: "",
-            "text-valign": "center",
+            "text-valign": "bottom",
+            "text-margin-y": 4,
             "text-halign": "center",
             "font-size": "11px",
             "font-weight": 600,
@@ -166,7 +184,7 @@ export function GraphVisualization({
         {
           selector: 'node[type="Topic"]',
           style: {
-            "background-color": "#9333EA",
+            "background-color": "#DB2777",
             width: "55px",
             height: "55px",
             "font-size": "11px",
@@ -206,15 +224,15 @@ export function GraphVisualization({
         {
           selector: 'edge[type="CONTAINS"], edge[type="MENTIONS"]',
           style: {
-            "line-color": "#CBD5E1",
-            "target-arrow-color": "#CBD5E1",
+            "line-color": "#94A3B8",
+            "target-arrow-color": "#94A3B8",
             width: 1.5,
             opacity: 0.6,
           },
         },
         // Semantic edges — meaningful relationships
         {
-          selector: 'edge[type="COOCCURS_WITH"], edge[type="SIMILAR_TO"], edge[type="SAME_AS"], edge[type="DOCUMENT_SIMILAR_TO"], edge[type="CATEGORIZES"]',
+          selector: 'edge[type="COOCCURS_WITH"], edge[type="SIMILAR_TO"], edge[type="SAME_AS"], edge[type="DOCUMENT_SIMILAR_TO"], edge[type="CATEGORIZES"], edge[type="PROFESSIONAL_SIMILARITY"], edge[type="INDUSTRY_SIMILARITY"], edge[type="GEOGRAPHIC_CONTAINMENT"]',
           style: {
             "line-color": "#6366F1",
             "target-arrow-color": "#6366F1",
@@ -263,13 +281,13 @@ export function GraphVisualization({
       const node = evt.target as NodeSingular;
       const nodeId = node.id();
       setSelectedNode(nodeId);
-      onNodeClick?.(nodeId, node.data("type"));
+      onNodeClickRef.current?.(nodeId, node.data("type"));
     });
 
     cy.on("tap", "edge", (evt) => {
       const edge = evt.target as EdgeSingular;
       const edgeId = edge.id();
-      onEdgeClick?.(edgeId);
+      onEdgeClickRef.current?.(edgeId);
     });
 
     // Clear selection when clicking on background
@@ -319,6 +337,11 @@ export function GraphVisualization({
       edge.style("label", "");
     });
 
+    // Opening or closing the side panel resizes the canvas; keep it all in view
+    cy.on("resize", () => {
+      cy.fit(undefined, 50);
+    });
+
     cyInstanceRef.current = cy;
 
     setLoading(false);
@@ -330,7 +353,7 @@ export function GraphVisualization({
         cyInstanceRef.current = null;
       }
     };
-  }, [graphData, onNodeClick, onEdgeClick, getNodeLabel]);
+  }, [graphData, getNodeLabel, getEdgeLabel]);
 
   // Update Entity/Chunk node labels on the live instance when the toggle
   // changes, and keep the hover handlers in sync via the ref they read.
@@ -457,7 +480,7 @@ export function GraphVisualization({
             <span className="flex gap-1.5 items-center">
               <span className="w-3 h-3 rounded-full bg-blue-500 inline-block" title="Document" />
               <span className="w-3 h-3 rounded-full bg-purple-500 inline-block" title="Entity" />
-              <span className="w-3 h-3 rounded-full bg-purple-700 inline-block" title="Topic" />
+              <span className="w-3 h-3 rounded-full bg-pink-600 inline-block" title="Topic" />
               <span className="w-3 h-3 rounded-full bg-green-500 inline-block" title="Chunk" />
             </span>
             <span className="catalog-number">Legend</span>
@@ -473,15 +496,15 @@ export function GraphVisualization({
           <div className="px-4 pb-4 pt-1 border-t border-border">
             <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-foreground">
               <div className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-blue-500 inline-block" />Document</div>
-              <div className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-purple-500 inline-block" />Entity</div>
-              <div className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-yellow-500 inline-block" />Person</div>
+              <div className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-purple-500 inline-block" />Other entity</div>
+              <div className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-amber-500 inline-block" />Person</div>
               <div className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-red-500 inline-block" />Organization</div>
               <div className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-cyan-500 inline-block" />Location</div>
-              <div className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-purple-700 inline-block" />Topic</div>
+              <div className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-pink-600 inline-block" />Topic</div>
               <div className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-green-500 inline-block" />Chunk</div>
             </div>
             <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-foreground mt-2 pt-2 border-t border-border">
-              <div className="flex items-center gap-1.5"><span className="w-4 h-0.5 bg-slate-300 inline-block" />Structural (Contains / Mentions)</div>
+              <div className="flex items-center gap-1.5"><span className="w-4 h-0.5 bg-slate-400 inline-block" />Structural (Contains / Mentions)</div>
               <div className="flex items-center gap-1.5"><span className="w-4 h-0.5 bg-indigo-500 inline-block" />Semantic (Co-occurs / Similar / Categorizes)</div>
             </div>
           </div>

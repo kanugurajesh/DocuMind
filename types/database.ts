@@ -87,7 +87,10 @@ export interface Relationship {
     | "SIMILAR_TO"
     | "SAME_AS"
     | "DOCUMENT_SIMILAR_TO"
-    | "CATEGORIZES";
+    | "CATEGORIZES"
+    | "PROFESSIONAL_SIMILARITY"
+    | "INDUSTRY_SIMILARITY"
+    | "GEOGRAPHIC_CONTAINMENT";
   startNodeId: string;
   endNodeId: string;
   properties?: {

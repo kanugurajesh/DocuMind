@@ -2,8 +2,11 @@ import {
   createDocumentSimilarityRelationship,
   getUserDocuments,
 } from "../db/neo4j";
-import { searchVectors } from "../db/qdrant";
-import { generateEmbedding, generateEmbeddings } from "./embeddings";
+import { getDocumentChunks } from "../db/qdrant";
+
+// Averaged embeddings of even unrelated documents score well above zero (about
+// 0.65 with gemini-embedding-001), so a low cutoff would link every pair
+const MIN_SIMILARITY = 0.7;
 
 // Calculate cosine similarity between two vectors
 function cosineSimilarity(vectorA: number[], vectorB: number[]): number {
@@ -77,7 +80,7 @@ export async function processDocumentSimilarity(userId: string): Promise<void> {
           const similarity = cosineSimilarity(embedding1, embedding2);
 
           // Only create relationships for significantly similar documents
-          if (similarity > 0.3) {
+          if (similarity > MIN_SIMILARITY) {
             await createDocumentSimilarityRelationship(
               docId1,
               docId2,
@@ -106,64 +109,21 @@ export async function processDocumentSimilarity(userId: string): Promise<void> {
   }
 }
 
-// Get document embedding by averaging all chunk embeddings
+// Get document embedding by averaging its stored chunk vectors
 async function getDocumentEmbedding(
   docId: string,
   userId: string,
 ): Promise<number[] | null> {
-  try {
-    // Search for document chunks using a dummy query to get all chunks
-    const results = await searchVectors(
-      new Array(1536).fill(0), // Dummy embedding
-      userId,
-      1000, // limit
-      0, // scoreThreshold
-      [docId], // docIds
-    );
+  const chunks = await getDocumentChunks(docId, userId);
+  if (chunks.length === 0) return null;
 
-    if (results.length === 0) {
-      return null;
+  const average = new Array(chunks[0].vector.length).fill(0);
+  for (const { vector } of chunks) {
+    for (let i = 0; i < vector.length; i++) {
+      average[i] += vector[i] / chunks.length;
     }
-
-    // Get embeddings from Qdrant for the chunks
-    const chunkEmbeddings: number[][] = [];
-
-    // Since we can't directly get embeddings from Qdrant results,
-    // we'll generate them from the text chunks
-    for (const result of results) {
-      try {
-        const embedding = await generateEmbedding((result.payload as any)?.text || "");
-        chunkEmbeddings.push(embedding);
-      } catch (error) {
-        console.error(
-          `Error generating embedding for chunk ${result.id}:`,
-          error,
-        );
-      }
-    }
-
-    if (chunkEmbeddings.length === 0) {
-      return null;
-    }
-
-    // Calculate average embedding
-    const avgEmbedding = new Array(chunkEmbeddings[0].length).fill(0);
-
-    for (const embedding of chunkEmbeddings) {
-      for (let i = 0; i < embedding.length; i++) {
-        avgEmbedding[i] += embedding[i];
-      }
-    }
-
-    for (let i = 0; i < avgEmbedding.length; i++) {
-      avgEmbedding[i] /= chunkEmbeddings.length;
-    }
-
-    return avgEmbedding;
-  } catch (error) {
-    console.error(`Error getting document embedding for ${docId}:`, error);
-    return null;
   }
+  return average;
 }
 
 // Calculate document similarity based on shared entities

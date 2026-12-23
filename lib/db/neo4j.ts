@@ -70,6 +70,17 @@ export async function initializeNeo4jConstraints() {
   }
 }
 
+let constraintsReady: Promise<void> | null = null;
+
+// Create constraints and indexes once per process; retried if it fails
+export function ensureNeo4jConstraints(): Promise<void> {
+  constraintsReady ??= initializeNeo4jConstraints().catch((error) => {
+    constraintsReady = null;
+    throw error;
+  });
+  return constraintsReady;
+}
+
 // Create document node
 export async function createDocumentNode(
   docId: string,
@@ -155,10 +166,11 @@ export async function createChunkNodes(
   }
 }
 
-// Create entity node and link to chunk
+// Create an entity, or reuse the one with the same id, and link it to chunks.
+// Entities are shared, so parallel writes can deadlock; executeWrite retries.
 export async function createEntityNode(
   entityId: string,
-  chunkId: string,
+  chunkIds: string[],
   userId: string,
   name: string,
   category: string,
@@ -167,15 +179,22 @@ export async function createEntityNode(
   const session = getSession();
 
   try {
-    const result = await session.run(
-      `
-      MATCH (c:Chunk {chunkId: $chunkId, userId: $userId})
+    const result = await session.executeWrite((tx) =>
+      tx.run(
+        `
       MERGE (e:Entity {entityId: $entityId, userId: $userId})
-      SET e.name = $name, e.category = $category, e.confidence = $confidence, e.updatedAt = datetime()
+      ON CREATE SET e.name = $name, e.category = $category, e.confidence = $confidence
+      ON MATCH SET e.category = CASE WHEN e.category = 'OTHER' THEN $category ELSE e.category END,
+                   e.confidence = CASE WHEN $confidence > e.confidence THEN $confidence ELSE e.confidence END
+      SET e.updatedAt = datetime()
+      WITH e
+      MATCH (c:Chunk {userId: $userId})
+      WHERE c.chunkId IN $chunkIds
       MERGE (c)-[:MENTIONS]->(e)
-      RETURN e
+      RETURN DISTINCT e
       `,
-      { entityId, chunkId, userId, name, category, confidence },
+        { entityId, chunkIds, userId, name, category, confidence },
+      ),
     );
 
     return result.records[0]?.get("e");
@@ -264,14 +283,16 @@ export async function getUserGraphData(userId: string, docIds?: string[]) {
     }
 
     if (entityIds.size > 0) {
+      // WORKS_AT and LOCATED_IN are left out: they are guessed from
+      // co-occurrence alone, so showing them would state unverified facts
       const entityRelResult = await session.run(
         `
-        MATCH (e1:Entity {userId: $userId})-[r:COOCCURS_WITH|SIMILAR_TO|SAME_AS]->(e2:Entity {userId: $userId})
+        MATCH (e1:Entity {userId: $userId})-[r:COOCCURS_WITH|SIMILAR_TO|SAME_AS|PROFESSIONAL_SIMILARITY|INDUSTRY_SIMILARITY|GEOGRAPHIC_CONTAINMENT]->(e2:Entity {userId: $userId})
         WHERE e1.entityId IN $entityIds AND e2.entityId IN $entityIds
           AND (
             (type(r) = 'COOCCURS_WITH' AND r.confidence > 0.3)
             OR (type(r) = 'SIMILAR_TO' AND r.similarity > 0.5)
-            OR type(r) = 'SAME_AS'
+            OR NOT type(r) IN ['COOCCURS_WITH', 'SIMILAR_TO']
           )
         RETURN e1.entityId AS startNodeId, e2.entityId AS endNodeId, type(r) AS type,
                r.confidence AS confidence, r.count AS count, r.similarity AS similarity
@@ -292,10 +313,10 @@ export async function getUserGraphData(userId: string, docIds?: string[]) {
             confidence: record.get("confidence"),
             count: record.get("count"),
           });
-        } else if (type === "SIMILAR_TO") {
-          addEdge({ ...base, similarity: record.get("similarity") });
-        } else {
+        } else if (type === "SAME_AS") {
           addEdge({ ...base, confidence: record.get("confidence") });
+        } else {
+          addEdge({ ...base, similarity: record.get("similarity") });
         }
       }
     }
@@ -363,7 +384,7 @@ export async function deleteDocumentGraph(docId: string, userId: string) {
       { docId, userId },
     );
 
-    // Clean up orphaned chunks and entities
+    // Clean up orphaned chunks, entities and topics
     await session.run(
       `
       MATCH (c:Chunk {userId: $userId})
@@ -378,6 +399,15 @@ export async function deleteDocumentGraph(docId: string, userId: string) {
       MATCH (e:Entity {userId: $userId})
       WHERE NOT ()-[:MENTIONS]->(e)
       DETACH DELETE e
+      `,
+      { userId },
+    );
+
+    await session.run(
+      `
+      MATCH (t:Topic {userId: $userId})
+      WHERE NOT (t)-[:CATEGORIZES]->()
+      DETACH DELETE t
       `,
       { userId },
     );
@@ -401,8 +431,9 @@ export async function createEntityCooccurrenceRelationship(
   const session = getSession();
 
   try {
-    const result = await session.run(
-      `
+    const result = await session.executeWrite((tx) =>
+      tx.run(
+        `
       MATCH (e1:Entity {entityId: $sourceEntityId, userId: $userId})
       MATCH (e2:Entity {entityId: $targetEntityId, userId: $userId})
       WHERE e1 <> e2
@@ -421,6 +452,7 @@ export async function createEntityCooccurrenceRelationship(
         cooccurrenceCount,
         context,
       },
+      ),
     );
 
     return result.records[0]?.get("r");
@@ -658,6 +690,19 @@ export async function createTopicDocumentRelationship(
   }
 }
 
+// Delete all of a user's topics
+export async function deleteUserTopics(userId: string) {
+  const session = getSession();
+
+  try {
+    await session.run("MATCH (t:Topic {userId: $userId}) DETACH DELETE t", {
+      userId,
+    });
+  } finally {
+    await session.close();
+  }
+}
+
 // Get entities that co-occur with a specific entity
 export async function getEntityCooccurrences(
   entityId: string,
@@ -674,7 +719,8 @@ export async function getEntityCooccurrences(
       ORDER BY r.count DESC, r.confidence DESC
       LIMIT $limit
       `,
-      { entityId, userId, limit },
+      // The driver sends plain JS numbers as floats, which LIMIT rejects
+      { entityId, userId, limit: neo4j.int(limit) },
     );
 
     return result.records.map((record) => ({
@@ -711,6 +757,7 @@ export default {
   createDocumentSimilarityRelationship,
   createTopicNode,
   createTopicDocumentRelationship,
+  deleteUserTopics,
   getUserEntities,
   getUserDocuments,
   getEntityCooccurrences,

@@ -44,7 +44,7 @@ export const COLLECTION_NAME = "documind_chunks";
 // Initialize collection with proper configuration
 export async function initializeQdrantCollection() {
   const client = getQdrantClient();
-  const embeddingDimensions = Number(process.env.EMBEDDING_DIMENSIONS) || 1536;
+  const embeddingDimensions = Number(process.env.EMBEDDING_DIMENSIONS) || 768;
 
   try {
     // Check if collection exists
@@ -130,6 +130,41 @@ export async function searchVectors(
     console.error("Error searching vectors:", error);
     throw error;
   }
+}
+
+// Get every chunk of a document in reading order, with its stored vector
+export async function getDocumentChunks(
+  docId: string,
+  userId: string,
+): Promise<Array<{ text: string; vector: number[] }>> {
+  const client = getQdrantClient();
+  const chunks: Array<{ index: number; text: string; vector: number[] }> = [];
+  let offset: string | number | undefined;
+
+  do {
+    const page = await client.scroll(COLLECTION_NAME, {
+      filter: {
+        must: [
+          { key: "docId", match: { value: docId } },
+          { key: "userId", match: { value: userId } },
+        ],
+      },
+      limit: 256,
+      offset,
+      with_payload: true,
+      with_vector: true,
+    });
+    for (const point of page.points) {
+      chunks.push({
+        index: Number(point.payload?.chunkIndex ?? 0),
+        text: String(point.payload?.text ?? ""),
+        vector: point.vector as number[],
+      });
+    }
+    offset = (page.next_page_offset ?? undefined) as typeof offset;
+  } while (offset !== undefined);
+
+  return chunks.sort((a, b) => a.index - b.index);
 }
 
 // Insert vectors with user and document metadata
@@ -221,6 +256,7 @@ export default {
   getQdrantClient,
   initializeQdrantCollection,
   searchVectors,
+  getDocumentChunks,
   insertVectors,
   deleteVectorsByDocId,
 };

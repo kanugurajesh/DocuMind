@@ -1,4 +1,4 @@
-import { v4 as uuidv4 } from "uuid";
+import { createHash } from "node:crypto";
 import {
   createEntityCooccurrenceRelationship,
   createEntityNode,
@@ -31,7 +31,21 @@ export interface EntityRelationship {
   context?: string;
 }
 
-// Extract entities from text using OpenAI
+// The same name always gets the same id, so an entity mentioned in several
+// chunks or documents is one node in the user's graph instead of many copies
+export function entityIdFor(name: string): string {
+  const key = name
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}+#]+/gu, " ") // keeps C, C++ and C# apart
+    .trim();
+  return `entity_${createHash("sha256")
+    .update(key || name)
+    .digest("hex")
+    .slice(0, 24)}`;
+}
+
+// Extract entities from text using the chat model
 export async function extractEntities(
   text: string,
 ): Promise<EntityExtractionResult> {
@@ -82,7 +96,7 @@ Return only valid JSON, no additional text.
         },
       ],
       ...chatOptions(1500, 0.1), // Low temperature for consistent extraction
-      // JSON mode (honoured by OpenAI, Gemini and Ollama) stops the model wrapping the
+      // JSON mode (honoured by Gemini and Ollama) stops the model wrapping the
       // object in prose or Markdown fences, which made JSON.parse fail
       response_format: { type: "json_object" },
     });
@@ -98,8 +112,8 @@ Return only valid JSON, no additional text.
       // Process and validate extracted entities
       const entities: ExtractedEntity[] = (result.entities || [])
         .map((entity: any) => ({
-          id: uuidv4(),
-          name: entity.name?.trim() || "",
+          id: entityIdFor(String(entity.name ?? "")),
+          name: String(entity.name ?? "").trim(),
           category: validateCategory(entity.category),
           confidence: Math.max(
             0,
@@ -107,7 +121,11 @@ Return only valid JSON, no additional text.
           ),
           context: entity.context?.trim() || undefined,
         }))
-        .filter((entity: ExtractedEntity) => entity.name.length > 0);
+        .filter(
+          (entity: ExtractedEntity, i: number, all: ExtractedEntity[]) =>
+            entity.name.length > 0 &&
+            all.findIndex((other) => other.id === entity.id) === i,
+        );
 
       // Process relationships
       const relationships: EntityRelationship[] = (result.relationships || [])
@@ -175,7 +193,6 @@ function validateCategory(category: string): ExtractedEntity["category"] {
 // Process entities for a group of neighbouring document chunks
 export async function processChunkEntities(
   chunks: Array<{ id: string; text: string }>,
-  docId: string,
   userId: string,
 ): Promise<ExtractedEntity[]> {
   const chunkId = chunks[0].id;
@@ -203,29 +220,25 @@ export async function processChunkEntities(
     // Create entity nodes in Neo4j
     for (const entity of result.entities) {
       try {
-        const entityId = `${docId}_${entity.id}`;
-        // Link the entity to the chunk in the group that names it
+        // Link the entity to the chunks in the group that name it
         const name = entity.name.toLowerCase();
-        const source =
-          chunks.find((chunk) => chunk.text.toLowerCase().includes(name)) ??
-          chunks[0];
+        const sources = chunks.filter((chunk) =>
+          chunk.text.toLowerCase().includes(name),
+        );
 
         console.log(
           `🏗️ Creating entity node: ${entity.name} (${entity.category})`,
         );
         await createEntityNode(
-          entityId,
-          source.id,
+          entity.id,
+          (sources.length > 0 ? sources : [chunks[0]]).map(({ id }) => id),
           userId,
           entity.name,
           entity.category,
           entity.confidence,
         );
 
-        processedEntities.push({
-          ...entity,
-          id: entityId,
-        });
+        processedEntities.push(entity);
       } catch (error) {
         console.error(
           `❌ Error creating entity node for ${entity.name}:`,
@@ -359,7 +372,7 @@ export async function processDocumentEntities(
     );
 
     const batchPromises = batch.map((group) =>
-      processChunkEntities(group, docId, userId),
+      processChunkEntities(group, userId),
     );
 
     try {
@@ -383,10 +396,13 @@ export async function processDocumentEntities(
     }
   }
 
+  const uniqueEntities = [
+    ...new Map(allEntities.map((entity) => [entity.id, entity])).values(),
+  ];
   console.log(
-    `🎯 Entity extraction completed: total ${allEntities.length} entities extracted for document ${docId}`,
+    `🎯 Entity extraction completed: total ${uniqueEntities.length} entities extracted for document ${docId}`,
   );
-  return allEntities;
+  return uniqueEntities;
 }
 
 // Process cross-document entity resolution
@@ -450,6 +466,20 @@ export async function processCrossDocumentEntityResolution(
   }
 }
 
+// Whether one name appears in the other as whole words, so "Fresno" matches
+// "Southwest Fresno" but "US" does not match "Houston"
+function containsName(name1: string, name2: string): boolean {
+  const words = (name: string) =>
+    name.toLowerCase().match(/[\p{L}\p{N}+#]+/gu) ?? [];
+  const [shorter, longer] = [words(name1), words(name2)].sort(
+    (a, b) => a.length - b.length,
+  );
+  return (
+    shorter.length > 0 &&
+    longer.some((_, i) => shorter.every((word, k) => longer[i + k] === word))
+  );
+}
+
 // Enhanced entity similarity calculation for cross-document resolution
 function calculateAdvancedEntitySimilarity(
   entity1: ExtractedEntity,
@@ -471,36 +501,13 @@ function calculateAdvancedEntitySimilarity(
     entity2.name.toLowerCase(),
   );
 
-  // For person names, check if one is a subset of the other
-  if (entity1.category === "PERSON") {
-    const name1Parts = entity1.name.toLowerCase().split(/\s+/);
-    const name2Parts = entity2.name.toLowerCase().split(/\s+/);
-
-    // Check if all parts of shorter name are in longer name
-    const shorter =
-      name1Parts.length < name2Parts.length ? name1Parts : name2Parts;
-    const longer =
-      name1Parts.length >= name2Parts.length ? name1Parts : name2Parts;
-
-    const partMatches = shorter.filter((part) =>
-      longer.some(
-        (longPart) => longPart.includes(part) || part.includes(longPart),
-      ),
-    );
-
-    if (partMatches.length === shorter.length && shorter.length > 0) {
-      return 0.9; // Very high similarity for name subsets
-    }
-  }
-
-  // For organizations, check for common abbreviations or variations
-  if (entity1.category === "ORGANIZATION") {
-    const cleanName1 = entity1.name.toLowerCase().replace(/[.,\s]+/g, "");
-    const cleanName2 = entity2.name.toLowerCase().replace(/[.,\s]+/g, "");
-
-    if (cleanName1.includes(cleanName2) || cleanName2.includes(cleanName1)) {
-      return 0.85;
-    }
+  // A shorter form of the same name ("Woodward" / "Ralph Woodward") is likely
+  // related, but not certain enough to call the two the same entity
+  if (
+    (entity1.category === "PERSON" || entity1.category === "ORGANIZATION") &&
+    containsName(entity1.name, entity2.name)
+  ) {
+    return 0.75;
   }
 
   return nameSimilarity;
@@ -694,11 +701,8 @@ async function createLocationClusters(
     for (const loc2 of locations) {
       if (loc1.id === loc2.id) continue;
 
-      const name1Lower = loc1.name.toLowerCase();
-      const name2Lower = loc2.name.toLowerCase();
-
       // Check if one location is contained within another
-      if (name1Lower.includes(name2Lower) || name2Lower.includes(name1Lower)) {
+      if (containsName(loc1.name, loc2.name)) {
         await createEntitySimilarityRelationship(
           loc1.id,
           loc2.id,
@@ -721,9 +725,10 @@ async function createCrossCategoryRelationships(userId: string): Promise<void> {
 
     // Create person-organization relationships
     for (const person of persons) {
+      const cooccurring = await getCooccurringIds(userId, person.id);
       for (const org of organizations) {
         // Check if person name appears with organization context
-        if (await entitiesAppearTogether(userId, person.id, org.id)) {
+        if (cooccurring.has(org.id)) {
           await createEntitySimilarityRelationship(
             person.id,
             org.id,
@@ -737,8 +742,9 @@ async function createCrossCategoryRelationships(userId: string): Promise<void> {
 
     // Create organization-location relationships
     for (const org of organizations) {
+      const cooccurring = await getCooccurringIds(userId, org.id);
       for (const location of locations) {
-        if (await entitiesAppearTogether(userId, org.id, location.id)) {
+        if (cooccurring.has(location.id)) {
           await createEntitySimilarityRelationship(
             org.id,
             location.id,
@@ -754,21 +760,13 @@ async function createCrossCategoryRelationships(userId: string): Promise<void> {
   }
 }
 
-// Check if two entities appear together in any chunks
-async function entitiesAppearTogether(
+// IDs of the entities found in the same text as this one
+async function getCooccurringIds(
   userId: string,
-  entity1Id: string,
-  entity2Id: string,
-): Promise<boolean> {
-  try {
-    const cooccurrences = await getEntityCooccurrences(entity1Id, userId, 50);
-    return cooccurrences.some(
-      (cooccurrence) => cooccurrence.entity.entityId === entity2Id,
-    );
-  } catch (error) {
-    console.error("Error checking entity co-occurrence:", error);
-    return false;
-  }
+  entityId: string,
+): Promise<Set<string>> {
+  const cooccurrences = await getEntityCooccurrences(entityId, userId, 50);
+  return new Set(cooccurrences.map(({ entity }) => entity.entityId));
 }
 
 export default {

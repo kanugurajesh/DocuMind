@@ -1,6 +1,10 @@
 import { v4 as uuidv4 } from "uuid";
 import { getDocumentsCollection } from "../db/mongodb";
-import { createChunkNodes, createDocumentNode } from "../db/neo4j";
+import {
+  createChunkNodes,
+  createDocumentNode,
+  ensureNeo4jConstraints,
+} from "../db/neo4j";
 import { initializeQdrantCollection, insertVectors } from "../db/qdrant";
 import { generateEmbeddings } from "./embeddings";
 import {
@@ -90,6 +94,8 @@ export async function processDocument(
 
     // Step 6: Create graph nodes in Neo4j
     console.log("Step 6: Creating graph structure in Neo4j...");
+
+    await ensureNeo4jConstraints();
 
     // Create document node
     await createDocumentNode(docId, userId, filename);

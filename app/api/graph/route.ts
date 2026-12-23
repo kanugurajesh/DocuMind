@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
 import { type NextRequest, NextResponse } from "next/server";
 import { getUserGraphData } from "@/lib/db/neo4j";
+import { buildGraphView } from "@/lib/graph-view";
 import type { GraphApiResponse } from "@/types";
 
 // GET /api/graph - Get user's graph data
@@ -26,55 +27,18 @@ export async function GET(request: NextRequest) {
     const entityTypes = entityTypesParam
       ? entityTypesParam.split(",").filter(Boolean)
       : undefined;
-    const maxNodes = maxNodesParam ? parseInt(maxNodesParam, 10) : undefined;
+    const maxNodes = Number(maxNodesParam) || undefined;
 
     // Get graph data from Neo4j
     const graphData = await getUserGraphData(userId, docIds);
 
-    // Apply filtering and limits
-    let filteredNodes = graphData.nodes;
-    let filteredEdges = graphData.edges;
-
-    // Filter by entity types if specified
-    if (entityTypes && entityTypes.length > 0) {
-      filteredNodes = filteredNodes.filter((node) => {
-        if (node.type === "Entity") {
-          return entityTypes.includes((node as any).category);
-        }
-        return true; // Keep non-entity nodes
-      });
-
-      // Update edges to only include those connecting remaining nodes
-      const nodeIds = new Set(filteredNodes.map((node) => node.id));
-      filteredEdges = filteredEdges.filter(
-        (edge) => nodeIds.has(edge.startNodeId) && nodeIds.has(edge.endNodeId),
-      );
-    }
-
-    // Apply node limit
-    if (maxNodes && filteredNodes.length > maxNodes) {
-      // Prioritize document and entity nodes, then chunks
-      const prioritized = [
-        ...filteredNodes.filter((node) => node.type === "Document"),
-        ...filteredNodes.filter((node) => node.type === "Entity"),
-        ...filteredNodes.filter((node) => node.type === "Chunk"),
-      ].slice(0, maxNodes);
-
-      filteredNodes = prioritized;
-
-      // Update edges again
-      const nodeIds = new Set(filteredNodes.map((node) => node.id));
-      filteredEdges = filteredEdges.filter(
-        (edge) => nodeIds.has(edge.startNodeId) && nodeIds.has(edge.endNodeId),
-      );
-    }
-
     const response: GraphApiResponse = {
       success: true,
-      data: {
-        nodes: filteredNodes,
-        edges: filteredEdges,
-      },
+      data: buildGraphView(graphData, {
+        entityTypes,
+        maxNodes,
+        includeChunks: searchParams.get("includeChunks") === "true",
+      }),
     };
 
     return NextResponse.json(response);

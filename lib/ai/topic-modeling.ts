@@ -1,11 +1,14 @@
 import { v4 as uuidv4 } from "uuid";
-import { getDocumentsCollection } from "../db/mongodb";
 import {
   createTopicDocumentRelationship,
   createTopicNode,
+  deleteUserTopics,
   getUserDocuments,
 } from "../db/neo4j";
+import { getDocumentChunks } from "../db/qdrant";
 import { chatOptions, getChatClient, getChatModel } from "./client";
+
+const EXCERPT_CHARS = 1500;
 
 export interface ExtractedTopic {
   id: string;
@@ -36,23 +39,15 @@ export async function extractTopicsFromDocuments(
       return { topics: [], documentTopics: [] };
     }
 
-    // Get document contents from MongoDB
-    const documentsCollection = await getDocumentsCollection();
     const documentTexts = new Map<string, string>();
 
     for (const doc of documents) {
       try {
-        const docData = await documentsCollection.findOne({
-          docId: doc.docId,
-          userId,
-        });
-        if (docData?.metadata?.title || doc.filename) {
-          // Use title/filename as a proxy for document content for topic extraction
-          documentTexts.set(
-            doc.docId,
-            docData?.metadata?.title || doc.filename,
-          );
-        }
+        const chunks = await getDocumentChunks(doc.docId, userId);
+        documentTexts.set(
+          doc.docId,
+          [doc.filename, ...chunks.map((chunk) => chunk.text)].join("\n"),
+        );
       } catch (error) {
         console.error(
           `Error fetching document content for ${doc.docId}:`,
@@ -65,9 +60,12 @@ export async function extractTopicsFromDocuments(
       return { topics: [], documentTopics: [] };
     }
 
-    // Extract topics using OpenAI
+    // The opening of a document is enough to tell what it is about, and keeps
+    // the prompt small; topics are then matched against the full text
     const topics = await extractTopicsUsingLLM(
-      Array.from(documentTexts.values()),
+      Array.from(documentTexts.values(), (text) =>
+        text.slice(0, EXCERPT_CHARS),
+      ),
       maxTopics,
     );
 
@@ -81,17 +79,17 @@ export async function extractTopicsFromDocuments(
   }
 }
 
-// Extract topics using OpenAI LLM
+// Extract topics using the chat model
 async function extractTopicsUsingLLM(
   documentTexts: string[],
   maxTopics: number,
 ): Promise<ExtractedTopic[]> {
   try {
     const prompt = `
-You are an expert topic modeling system. Analyze the following document titles/names and identify the main topics they represent.
+You are an expert topic modeling system. Analyze the following document excerpts (each starts with its filename) and identify the main topics the documents cover.
 
-Document titles:
-${documentTexts.map((text, i) => `${i + 1}. ${text}`).join("\n")}
+Documents:
+${documentTexts.map((text, i) => `[Document ${i + 1}]\n${text}`).join("\n\n")}
 
 Please identify up to ${maxTopics} distinct topics that these documents cover. Return your analysis in the following JSON format:
 
@@ -109,7 +107,7 @@ Please identify up to ${maxTopics} distinct topics that these documents cover. R
 Guidelines:
 - Create broad, meaningful topic categories
 - Each topic should be distinct and non-overlapping
-- Include 3-5 relevant keywords per topic
+- Include 3-5 keywords per topic, using single words or short phrases that appear in the documents
 - Confidence should reflect how well-defined the topic is
 - Focus on themes, subjects, or content areas
 - Return only valid JSON, no additional text
@@ -248,6 +246,9 @@ export async function processTopicModeling(userId: string): Promise<void> {
       console.log("No topics extracted");
       return;
     }
+
+    // Replace the previous topics, or every run would add duplicates
+    await deleteUserTopics(userId);
 
     // Create topic nodes in Neo4j
     for (const topic of result.topics) {
