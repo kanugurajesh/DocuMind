@@ -34,15 +34,15 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <AuthProvider>
-      <html lang="en">
-        <body
-          className={`${fraunces.variable} ${plexSans.variable} ${plexMono.variable} antialiased`}
-        >
+    <html lang="en">
+      <body
+        className={`${fraunces.variable} ${plexSans.variable} ${plexMono.variable} antialiased`}
+      >
+        <AuthProvider>
           {children}
           <Toaster />
-        </body>
-      </html>
-    </AuthProvider>
+        </AuthProvider>
+      </body>
+    </html>
   );
 }
