@@ -9,7 +9,6 @@ import {
   getUserEntities,
 } from "../db/neo4j";
 import { chatOptions, getChatClient, getChatModel } from "./client";
-import { groupChunks } from "./processing";
 
 export interface ExtractedEntity {
   id: string;
@@ -44,18 +43,6 @@ export function entityIdFor(name: string): string {
     .update(key || name)
     .digest("hex")
     .slice(0, 24)}`;
-}
-
-// Extract entities from text; one failed call must not fail the whole document
-export async function extractEntities(
-  text: string,
-): Promise<EntityExtractionResult> {
-  try {
-    return await requestEntities(text);
-  } catch (error) {
-    console.error("Error extracting entities:", error);
-    return { entities: [], relationships: [] };
-  }
 }
 
 // Extract entities from text using the chat model, throwing on failure
@@ -197,80 +184,74 @@ function validateCategory(category: string): ExtractedEntity["category"] {
     : "OTHER";
 }
 
-// Process entities for a group of neighbouring document chunks
-export async function processChunkEntities(
+// Add the entities of each group of neighbouring chunks to the graph, with one
+// LLM call per group. Throws if anything is missing at the end, so the caller
+// can try again: nodes and relationships that exist already are reused.
+export async function processEntityGroups(
+  groups: Array<Array<{ id: string; text: string }>>,
+  userId: string,
+): Promise<void> {
+  // Let every group finish, so none is still writing when it is tried again
+  const results = await Promise.allSettled(
+    groups.map((group) => processChunkEntities(group, userId)),
+  );
+  for (const result of results) {
+    if (result.status === "rejected") throw result.reason;
+  }
+}
+
+async function processChunkEntities(
   chunks: Array<{ id: string; text: string }>,
   userId: string,
-): Promise<ExtractedEntity[]> {
-  const chunkId = chunks[0].id;
+): Promise<void> {
   const chunkText = chunks.map((chunk) => chunk.text).join(" ");
+  if (chunkText.length < 50) return; // too short to name anything useful
 
-  try {
-    // Skip very short text chunks
-    if (chunkText.length < 50) {
-      console.log(
-        `⏭️ Skipping short chunk ${chunkId} (${chunkText.length} chars)`,
+  const { entities, relationships } = await requestEntities(chunkText);
+
+  // One bad write shouldn't lose the rest, so report them together at the end
+  const errors: unknown[] = [];
+
+  const savedEntities: ExtractedEntity[] = [];
+  for (const entity of entities) {
+    try {
+      // Link the entity to the chunks in the group that name it
+      const name = entity.name.toLowerCase();
+      const sources = chunks.filter((chunk) =>
+        chunk.text.toLowerCase().includes(name),
       );
-      return [];
-    }
 
-    console.log(
-      `🧠 Extracting entities from chunk ${chunkId} (${chunkText.length} chars)`,
-    );
-    const result = await extractEntities(chunkText);
-    console.log(
-      `📋 LLM extracted ${result.entities.length} entities from chunk ${chunkId}`,
-    );
-
-    const processedEntities: ExtractedEntity[] = [];
-
-    // Create entity nodes in Neo4j
-    for (const entity of result.entities) {
-      try {
-        // Link the entity to the chunks in the group that name it
-        const name = entity.name.toLowerCase();
-        const sources = chunks.filter((chunk) =>
-          chunk.text.toLowerCase().includes(name),
-        );
-
-        await createEntityNode(
-          entity.id,
-          (sources.length > 0 ? sources : [chunks[0]]).map(({ id }) => id),
-          userId,
-          entity.name,
-          entity.category,
-          entity.confidence,
-        );
-
-        processedEntities.push(entity);
-      } catch (error) {
-        console.error(`❌ Error creating entity node ${entity.id}:`, error);
-      }
-    }
-
-    for (const relationship of result.relationships) {
-      try {
-        await createEntityRelationship(relationship, userId);
-      } catch (error) {
-        console.error("❌ Error saving entity relationship:", error);
-      }
-    }
-
-    // Process co-occurrence relationships between entities in the same chunk
-    if (processedEntities.length > 1) {
-      console.log(
-        `🔗 Creating co-occurrence relationships for ${processedEntities.length} entities in chunk ${chunkId}`,
+      await createEntityNode(
+        entity.id,
+        (sources.length > 0 ? sources : [chunks[0]]).map(({ id }) => id),
+        userId,
+        entity.name,
+        entity.category,
+        entity.confidence,
       );
-      await processEntityCooccurrences(processedEntities, userId, chunkText);
+      savedEntities.push(entity);
+    } catch (error) {
+      errors.push(error);
     }
+  }
 
-    console.log(
-      `✅ Chunk ${chunkId} processed: ${processedEntities.length} entities created`,
-    );
-    return processedEntities;
-  } catch (error) {
-    console.error(`❌ Error processing chunk entities for ${chunkId}:`, error);
-    return [];
+  // Save the relationships the text states between those entities
+  for (const relationship of relationships) {
+    try {
+      await createEntityRelationship(relationship, userId);
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+
+  if (savedEntities.length > 1) {
+    await processEntityCooccurrences(savedEntities, userId, chunkText);
+  }
+
+  if (errors.length > 0) {
+    throw new Error(`${errors.length} graph writes failed`, {
+      cause: errors[0],
+    });
   }
 }
 
@@ -346,64 +327,6 @@ function calculateStringSimilarity(str1: string, str2: string): number {
   const union = new Set([...words1, ...words2]);
 
   return union.size > 0 ? intersection.size / union.size : 0;
-}
-
-// Batch process entities for multiple chunks
-export async function processDocumentEntities(
-  docId: string,
-  userId: string,
-  chunks: Array<{ id: string; text: string }>,
-): Promise<ExtractedEntity[]> {
-  console.log(
-    `🔍 Starting entity extraction for document ${docId} with ${chunks.length} chunks`,
-  );
-  console.log(`👤 Processing for user: ${userId}`);
-  console.log(`📄 Document ID: ${docId}`);
-
-  const allEntities: ExtractedEntity[] = [];
-
-  // One LLM call per group of chunks, in small batches to avoid rate limits
-  const groups = groupChunks(chunks);
-  const batchSize = 3; // Conservative batch size for entity extraction
-
-  for (let i = 0; i < groups.length; i += batchSize) {
-    const batch = groups.slice(i, i + batchSize);
-    console.log(
-      `📦 Processing entity batch ${Math.floor(i / batchSize) + 1}/${Math.ceil(groups.length / batchSize)} (groups ${i}-${Math.min(i + batchSize - 1, groups.length - 1)})`,
-    );
-
-    const batchPromises = batch.map((group) =>
-      processChunkEntities(group, userId),
-    );
-
-    try {
-      const batchResults = await Promise.all(batchPromises);
-      const batchEntities = batchResults.flat();
-      allEntities.push(...batchEntities);
-
-      console.log(
-        `✅ Batch completed: extracted ${batchEntities.length} entities`,
-      );
-
-      // Small delay between batches to respect rate limits
-      if (i + batchSize < groups.length) {
-        await new Promise((resolve) => setTimeout(resolve, 1000)); // 1 second delay
-      }
-    } catch (error) {
-      console.error(
-        `❌ Error processing entity batch ${i}-${i + batchSize}:`,
-        error,
-      );
-    }
-  }
-
-  const uniqueEntities = [
-    ...new Map(allEntities.map((entity) => [entity.id, entity])).values(),
-  ];
-  console.log(
-    `🎯 Entity extraction completed: total ${uniqueEntities.length} entities extracted for document ${docId}`,
-  );
-  return uniqueEntities;
 }
 
 // Process cross-document entity resolution
@@ -771,9 +694,7 @@ async function getCooccurringIds(
 }
 
 export default {
-  extractEntities,
-  processChunkEntities,
-  processDocumentEntities,
+  processEntityGroups,
   processCrossDocumentEntityResolution,
   processEntityClustering,
 };

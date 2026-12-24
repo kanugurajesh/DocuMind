@@ -1,11 +1,13 @@
 import { auth } from "@/lib/auth";
-import { after, type NextRequest, NextResponse } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
+import { start } from "workflow/api";
 import { isAccountBeingDeleted } from "@/lib/account";
 import { getDocumentsCollection } from "@/lib/db/mongodb";
 import { getQuotaError, limitRequests } from "@/lib/limits";
 import { deleteFile, uploadFileBuffer } from "@/lib/storage/s3";
 import type { Document } from "@/types";
+import { processDocument } from "@/workflows/process-document";
 
 export async function POST(request: NextRequest) {
   try {
@@ -113,24 +115,31 @@ export async function POST(request: NextRequest) {
     const documentsCollection = await getDocumentsCollection();
     await documentsCollection.insertOne(document);
 
+    const discard = async () => {
+      await deleteFile(`${userId}/${docId}/${filename}`);
+      await documentsCollection.deleteOne({ docId, userId });
+    };
+
     // Checked after the insert: a deletion that starts later finds the record
     // and removes it, and one that started earlier is seen here
     if (await isAccountBeingDeleted(userId)) {
-      await deleteFile(`${userId}/${docId}/${filename}`);
-      await documentsCollection.deleteOne({ docId, userId });
+      await discard();
       return NextResponse.json(
         { success: false, error: "This account is being deleted" },
         { status: 403 },
       );
     }
 
-    // Run the processing pipeline after the response is sent. `after()` keeps
-    // the function alive until it finishes on serverless hosts (e.g. Vercel),
-    // where a bare setImmediate would be frozen or killed with the request.
-    after(async () => {
-      const { processDocument } = await import("@/lib/ai/pipeline");
-      await processDocument(docId, userId, filename, file.type);
-    });
+    // Runs in the background and carries on after a restart. The token allows
+    // only one run per document at a time.
+    try {
+      await start(processDocument, [docId, userId], {
+        hook: { token: `document:${docId}` },
+      });
+    } catch (error) {
+      await discard(); // or it would stay "pending" for good
+      throw error;
+    }
 
     return NextResponse.json({
       success: true,

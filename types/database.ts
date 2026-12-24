@@ -11,6 +11,7 @@ export interface Document {
   fileType: string;
   processingStatus: "pending" | "processing" | "completed" | "failed";
   errorMessage?: string;
+  graphIncomplete?: boolean; // some entities could not be extracted
   metadata?: {
     title?: string;
     author?: string;

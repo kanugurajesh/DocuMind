@@ -166,6 +166,59 @@ export async function createChunkNodes(
   }
 }
 
+// Get the text of a document's chunks from one index to another, both included
+export async function getDocumentChunkTexts(
+  docId: string,
+  userId: string,
+  first: number,
+  last: number,
+): Promise<Array<{ id: string; text: string }>> {
+  const session = getSession();
+
+  try {
+    const result = await session.run(
+      `
+      MATCH (:Document {docId: $docId, userId: $userId})-[:CONTAINS]->(c:Chunk {userId: $userId})
+      WHERE c.chunkIndex >= $first AND c.chunkIndex <= $last
+      RETURN c.chunkId AS id, c.text AS text
+      ORDER BY c.chunkIndex
+      `,
+      { docId, userId, first, last },
+    );
+
+    return result.records.map((record) => ({
+      id: record.get("id"),
+      text: record.get("text"),
+    }));
+  } finally {
+    await session.close();
+  }
+}
+
+// Get the entities a document mentions
+export async function getDocumentEntities(docId: string, userId: string) {
+  const session = getSession();
+
+  try {
+    const result = await session.run(
+      `
+      MATCH (:Document {docId: $docId, userId: $userId})-[:CONTAINS]->(:Chunk {userId: $userId})-[:MENTIONS]->(e:Entity {userId: $userId})
+      RETURN DISTINCT e.entityId AS id, e.name AS name, e.category AS category, e.confidence AS confidence
+      `,
+      { docId, userId },
+    );
+
+    return result.records.map((record) => ({
+      id: record.get("id"),
+      name: record.get("name"),
+      category: record.get("category"),
+      confidence: record.get("confidence"),
+    }));
+  } finally {
+    await session.close();
+  }
+}
+
 // Create an entity, or reuse the one with the same id, and link it to chunks.
 // Entities are shared, so parallel writes can deadlock; executeWrite retries.
 export async function createEntityNode(
