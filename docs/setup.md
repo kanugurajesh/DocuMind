@@ -104,7 +104,7 @@ GEMINI_EMBEDDING_MODEL=gemini-embedding-001
 
 # Application Configuration
 NEXT_PUBLIC_APP_URL=http://localhost:3000
-MAX_FILE_SIZE_MB=10
+MAX_FILE_SIZE_MB=4.5
 MAX_CHUNK_SIZE=150
 
 # Limits per user
@@ -335,6 +335,7 @@ The default for all six is `cloud` when the variable is unset in code — the sh
 - Local auth has no email verification or password reset. Add those, or use Clerk (`AUTH_MODE=cloud`), before opening the app to real users.
 - Use a strong, unique `AUTH_SECRET`, and change the default Neo4j and MinIO passwords if those containers are reachable from outside your machine.
 - Sign-in and sign-up are limited by IP address, taken from the last entry of `X-Forwarded-For`. Vercel sets it. Elsewhere, run the app behind one reverse proxy that adds the client's address: with no proxy the address can be forged, and behind two (such as a CDN and nginx) all visitors would share one limit.
+- Uploads are limited to 4.5 MB because Vercel refuses larger requests. On another host, raise `MAX_FILE_SIZE_MB` and `maxSizeKB` in `components/documents/DocumentUpload.tsx` together.
 - Daily and storage limits per user are the `MAX_*_PER_USER` and `MAX_QUESTIONS_PER_DAY` variables. The hourly and per-minute limits are in `lib/limits.ts`. The daily limit resets at midnight UTC.
 - Set a spending limit or budget alert on the Gemini account too, since the app only limits each user, not the total.
 - Documents are processed inside the web app after the upload response is sent, so the host must allow long-running requests. See the README's [limitations](../README.md#limitations).

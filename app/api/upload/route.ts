@@ -50,8 +50,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Validate file size (default 10MB limit)
-    const maxSizeMB = Number(process.env.MAX_FILE_SIZE_MB) || 10;
+    // Validate file size (default 4.5MB, the most Vercel accepts)
+    const maxSizeMB = Number(process.env.MAX_FILE_SIZE_MB) || 4.5;
     const maxSizeBytes = maxSizeMB * 1024 * 1024;
 
     if (file.size > maxSizeBytes) {

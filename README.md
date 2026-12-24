@@ -217,7 +217,7 @@ Chat and embeddings can use different providers. Storage, databases and login wo
 - Every document, search, chat and graph route checks the session on the server, and searches, files and graph data are filtered by user.
 - Local login uses Auth.js with bcrypt-hashed passwords. Clerk is available as the cloud option.
 - Sign-in, chat, search, uploads and the graph tools are rate limited, and each user has a cap on documents, storage and daily questions.
-- Uploads are limited by type and size (10 MB by default), and file names are cleaned before storage.
+- Uploads are limited by type and size (4.5 MB by default), and file names are cleaned before storage.
 - Images in model answers are not rendered, so a malicious document can't make the browser call another site.
 
 ## Limitations

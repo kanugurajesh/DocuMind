@@ -228,6 +228,24 @@ test("uploads stop at the document and storage caps", async () => {
   assert.equal(await limits.getQuotaError("user-1", 5), null);
 });
 
+test("files over 4.5MB are refused", async () => {
+  delete process.env.MAX_FILE_SIZE_MB;
+  const upload = async (size: number) => {
+    const form = new FormData();
+    form.append(
+      "file",
+      new File([new Uint8Array(size)], "a.txt", { type: "text/plain" }),
+    );
+    const response = await routes.upload(post(form));
+    return (await response.json()).error;
+  };
+  const limit = 4.5 * 1024 * 1024;
+  assert.match(await upload(limit + 1), /4\.5MB limit/);
+  // At the limit it gets past the size check, to the document cap
+  used = { count: 50, bytes: 0 };
+  assert.match(await upload(limit), /50 documents/);
+});
+
 test("the client IP is the one our proxy added", () => {
   const ip = (value?: string) =>
     limits.getClientIp(new Headers(value ? { "x-forwarded-for": value } : {}));

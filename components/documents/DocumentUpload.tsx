@@ -10,7 +10,7 @@ import type { Document, DocumentUploadProps } from "@/types";
 export function DocumentUpload({
   onUploadComplete,
   onUploadError,
-  maxSizeKB = 10240, // 10MB default
+  maxSizeKB = 4608, // 4.5MB, the most Vercel accepts
   acceptedTypes = [
     "application/pdf",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -87,8 +87,12 @@ export function DocumentUpload({
             onUploadError(errorMsg);
           }
         } catch (error: any) {
+          // Vercel sends 413 itself when the file and the rest of the request
+          // are together over its limit
           const errorMessage =
-            error.response?.data?.error || error.message || "Upload failed";
+            error.response?.status === 413
+              ? `it exceeds the ${maxSizeKB / 1024}MB limit`
+              : error.response?.data?.error || error.message || "Upload failed";
           const fullErrorMsg = `Failed to upload "${file.name}": ${errorMessage}`;
           showToast.error(fullErrorMsg);
           onUploadError(fullErrorMsg);
@@ -121,7 +125,6 @@ export function DocumentUpload({
         },
         {} as Record<string, string[]>,
       ),
-      maxSize: maxSizeKB * 1024,
       disabled: uploading,
     });
 
