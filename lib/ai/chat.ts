@@ -220,7 +220,8 @@ async function generateAnswerWithContext(
   }
 }
 
-// Search documents without generating a chat response
+// Search documents without generating a chat response. Throws on an outage, so
+// that it can't look like "no results".
 export async function performDocumentSearch({
   query,
   userId,
@@ -234,20 +235,15 @@ export async function performDocumentSearch({
   minScore?: number;
   docIds?: string[];
 }): Promise<SearchResult[]> {
-  try {
-    const queryEmbedding = await generateQueryEmbedding(query);
+  const queryEmbedding = await generateQueryEmbedding(query);
 
-    return await performSemanticSearch({
-      queryEmbedding,
-      userId,
-      maxResults,
-      minScore,
-      docIds,
-    });
-  } catch (error) {
-    console.error("Error performing document search:", error);
-    return [];
-  }
+  return performSemanticSearch({
+    queryEmbedding,
+    userId,
+    maxResults,
+    minScore,
+    docIds,
+  });
 }
 
 export default {

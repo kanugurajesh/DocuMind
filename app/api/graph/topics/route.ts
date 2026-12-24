@@ -1,6 +1,6 @@
-import { auth } from "@/lib/auth";
 import { type NextRequest, NextResponse } from "next/server";
 import { processTopicModeling } from "@/lib/ai/topic-modeling";
+import { auth } from "@/lib/auth";
 import { limitRequests } from "@/lib/limits";
 
 // POST /api/graph/topics - Trigger topic modeling for user documents
@@ -29,7 +29,7 @@ export async function POST(_request: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        error: error instanceof Error ? error.message : "Internal server error",
+        error: "Failed to extract topics. Please try again.",
       },
       { status: 500 },
     );

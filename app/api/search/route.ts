@@ -1,6 +1,6 @@
-import { auth } from "@/lib/auth";
 import { type NextRequest, NextResponse } from "next/server";
 import { performDocumentSearch } from "@/lib/ai/chat";
+import { auth } from "@/lib/auth";
 import { limitRequests } from "@/lib/limits";
 import type { SearchApiResponse, SearchRequest } from "@/types";
 
@@ -57,7 +57,7 @@ export async function POST(request: NextRequest) {
 
     const errorResponse: SearchApiResponse = {
       success: false,
-      error: error instanceof Error ? error.message : "Internal server error",
+      error: "Search is unavailable. Please try again.",
     };
 
     return NextResponse.json(errorResponse, { status: 500 });

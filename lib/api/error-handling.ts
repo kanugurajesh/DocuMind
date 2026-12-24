@@ -47,11 +47,8 @@ export function handleApiError(
   error: unknown,
   context: string,
 ): NextResponse<ErrorResponse> {
+  // Only logged: the message can hold details such as a database address
   console.error(`${context} error:`, error);
-
-  if (error instanceof Error) {
-    return createInternalServerError(error.message);
-  }
 
   return createInternalServerError();
 }
