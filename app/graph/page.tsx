@@ -199,10 +199,13 @@ export default function GraphPage() {
     }
 
     return {
-      nodes: graphData.nodes,
+      ...graphData,
       edges: [...otherEdges, ...visibleCoocEdges],
     };
   }, [graphData, filters.showCooccurrence]);
+
+  const shownDocuments =
+    filteredGraphData?.nodes.filter((n) => n.type === "Document").length ?? 0;
 
   const panelOpen = sidebarOpen || selectedNode !== null;
 
@@ -520,7 +523,9 @@ export default function GraphPage() {
                     <div className="flex justify-between items-center p-2 border-b border-border">
                       <span className="text-muted-foreground">Documents</span>
                       <span className="font-mono font-semibold text-foreground">
-                        {filteredGraphData.nodes.filter((n) => n.type === "Document").length}
+                        {shownDocuments}
+                        {(filteredGraphData.documentCount ?? 0) > shownDocuments &&
+                          ` of ${filteredGraphData.documentCount}`}
                       </span>
                     </div>
                     <div className="flex justify-between items-center p-2">

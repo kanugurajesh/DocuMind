@@ -1,4 +1,5 @@
-import neo4j, { type Driver, type Session } from "neo4j-driver";
+import neo4j, { type Driver, type Integer, type Session } from "neo4j-driver";
+import { type GraphViewOptions, takeTurns } from "../graph-view";
 
 let driver: Driver | null = null;
 
@@ -259,8 +260,14 @@ export async function createEntityNode(
   }
 }
 
-// Get user's graph data for visualization
-export async function getUserGraphData(userId: string, docIds?: string[]) {
+// Get the part of a user's graph that buildGraphView can choose from. A large
+// graph has far more entities and chunks than can be drawn, so they are ranked
+// in the database and only the best are loaded.
+export async function getUserGraphData(
+  userId: string,
+  docIds: string[] | undefined,
+  { entityTypes, maxNodes, includeChunks }: Required<GraphViewOptions>,
+) {
   const session = getSession();
 
   // Fetched as a handful of flat queries rather than one big chain of
@@ -290,6 +297,7 @@ export async function getUserGraphData(userId: string, docIds?: string[]) {
       MATCH (d:Document {userId: $userId})
       WHERE $docIds IS NULL OR d.docId IN $docIds
       RETURN d
+      ORDER BY d.createdAt DESC, d.docId
       `,
       { userId, docIds: docIds && docIds.length > 0 ? docIds : null },
     );
@@ -303,35 +311,112 @@ export async function getUserGraphData(userId: string, docIds?: string[]) {
       return { nodes: [], edges: [] };
     }
 
-    const chunkResult = await session.run(
+    // Each document's most connected entities. No more than maxNodes of them
+    // can be drawn, whichever documents they come from.
+    const rankedResult = await session.run(
       `
-      MATCH (d:Document {userId: $userId})-[:CONTAINS]->(c:Chunk {userId: $userId})
-      WHERE d.docId IN $docIds
-      OPTIONAL MATCH (c)-[:MENTIONS]->(e:Entity {userId: $userId})
-      RETURN d.docId AS docId, c, collect(e) AS entities
+      MATCH (d:Document {userId: $userId})-[:CONTAINS]->(c:Chunk {userId: $userId})-[:MENTIONS]->(e:Entity {userId: $userId})
+      WHERE d.docId IN $docIds AND ($entityTypes IS NULL OR e.category IN $entityTypes)
+      WITH e, collect(DISTINCT d.docId) AS docIds, count(c) AS mentions
+      WITH e.entityId AS entityId, docIds, mentions + COUNT { (e)--(:Entity) } AS connections
+      ORDER BY connections DESC, entityId
+      UNWIND docIds AS docId
+      RETURN docId, collect([entityId, connections])[..$maxNodes] AS entities
       `,
-      { userId, docIds: selectedDocIds },
+      {
+        userId,
+        docIds: selectedDocIds,
+        entityTypes: entityTypes.length > 0 ? entityTypes : null,
+        maxNodes: neo4j.int(maxNodes),
+      },
+    );
+    const rankedByDoc = new Map<string, string[]>();
+    const connections = new Map<string, number>();
+    for (const record of rankedResult.records) {
+      const entities: Array<[string, Integer]> = record.get("entities");
+      rankedByDoc.set(
+        record.get("docId"),
+        entities.map(([entityId]) => entityId),
+      );
+      for (const [entityId, count] of entities) {
+        connections.set(entityId, count.toNumber());
+      }
+    }
+    const entityIds = new Set<string>();
+    for (const id of takeTurns(
+      selectedDocIds.map((docId) => rankedByDoc.get(docId) ?? []),
+    )) {
+      if (entityIds.size >= maxNodes) break;
+      entityIds.add(id);
+    }
+
+    // One chunk stands for all of a document's mentions of an entity
+    const mentionResult = await session.run(
+      `
+      UNWIND $entityIds AS entityId
+      MATCH (e:Entity {entityId: entityId, userId: $userId})
+      MATCH (d:Document {userId: $userId})-[:CONTAINS]->(c:Chunk {userId: $userId})-[:MENTIONS]->(e)
+      WHERE d.docId IN $docIds
+      WITH e, d.docId AS docId, min([c.chunkIndex, c.chunkId])[1] AS chunkId
+      RETURN e, collect([docId, chunkId]) AS mentions
+      `,
+      { userId, docIds: selectedDocIds, entityIds: Array.from(entityIds) },
     );
 
-    const entityIds = new Set<string>();
-    for (const record of chunkResult.records) {
-      const chunk = record.get("c").properties;
-      addNode("Chunk", "chunkId", chunk);
-      addEdge({
-        type: "CONTAINS",
-        startNodeId: record.get("docId"),
-        endNodeId: chunk.chunkId,
+    const chunkIds = new Set<string>();
+    for (const record of mentionResult.records) {
+      const entity = record.get("e").properties;
+      addNode("Entity", "entityId", {
+        ...entity,
+        connections: connections.get(entity.entityId),
       });
-
-      for (const entityNode of record.get("entities")) {
-        const entity = entityNode.properties;
-        addNode("Entity", "entityId", entity);
-        entityIds.add(entity.entityId);
+      for (const [docId, chunkId] of record.get("mentions")) {
+        chunkIds.add(chunkId);
+        addEdge({ type: "CONTAINS", startNodeId: docId, endNodeId: chunkId });
         addEdge({
           type: "MENTIONS",
-          startNodeId: chunk.chunkId,
+          startNodeId: chunkId,
           endNodeId: entity.entityId,
         });
+      }
+    }
+
+    if (includeChunks) {
+      // Those chunks, and others to fill the space that is left
+      const chunkResult = await session.run(
+        `
+        MATCH (d:Document {userId: $userId})-[:CONTAINS]->(c:Chunk {userId: $userId})
+        WHERE d.docId IN $docIds
+        WITH d, c, c.chunkId IN $chunkIds AS needed
+        ORDER BY needed DESC, d.docId, c.chunkIndex
+        LIMIT $limit
+        OPTIONAL MATCH (c)-[:MENTIONS]->(e:Entity {userId: $userId})
+        WHERE e.entityId IN $entityIds
+        RETURN d.docId AS docId, c, collect(e.entityId) AS entityIds
+        `,
+        {
+          userId,
+          docIds: selectedDocIds,
+          chunkIds: Array.from(chunkIds),
+          entityIds: Array.from(entityIds),
+          limit: neo4j.int(chunkIds.size + maxNodes),
+        },
+      );
+      for (const record of chunkResult.records) {
+        const chunk = record.get("c").properties;
+        addNode("Chunk", "chunkId", chunk);
+        addEdge({
+          type: "CONTAINS",
+          startNodeId: record.get("docId"),
+          endNodeId: chunk.chunkId,
+        });
+        for (const entityId of record.get("entityIds")) {
+          addEdge({
+            type: "MENTIONS",
+            startNodeId: chunk.chunkId,
+            endNodeId: entityId,
+          });
+        }
       }
     }
 
@@ -526,14 +611,14 @@ export async function createEntityCooccurrenceRelationship(
           r.updatedAt = datetime()
       RETURN r
       `,
-      {
-        sourceEntityId,
-        targetEntityId,
-        userId,
-        confidence,
-        cooccurrenceCount,
-        context,
-      },
+        {
+          sourceEntityId,
+          targetEntityId,
+          userId,
+          confidence,
+          cooccurrenceCount,
+          context,
+        },
       ),
     );
 

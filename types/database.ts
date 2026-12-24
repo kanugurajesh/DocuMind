@@ -110,6 +110,7 @@ export interface Relationship {
 export interface GraphData {
   nodes: Array<DocumentNode | ChunkNode | EntityNode | TopicNode>;
   edges: Relationship[];
+  documentCount?: number; // including those left out by the node limit
 }
 
 // Search Results

@@ -28,6 +28,9 @@ function sampleGraph(): GraphData {
   mention("big-c2", "shared", "PERSON");
   mention("small-c1", "s1");
   mention("small-c2", "shared", "PERSON");
+  for (const node of nodes) {
+    node.connections = edges.filter((e) => e.endNodeId === node.id).length;
+  }
   return { nodes, edges };
 }
 const ids = (graph: GraphData) => graph.nodes.map((n) => n.id);
@@ -65,6 +68,58 @@ test("with chunks shown, every kept entity has a kept chunk", () => {
       view.edges.some((e) => e.type === "MENTIONS" && e.endNodeId === node.id),
     );
   }
+});
+
+// Newest first, as they are loaded. Each document mentions two entities.
+function manyDocuments(count: number, topics: string[] = []): GraphData {
+  const nodes: any[] = topics.map((id) => ({ id, type: "Topic", name: id }));
+  const edges: any[] = [];
+  for (let n = 0; n < count; n++) {
+    const [doc, chunk] = [`d${n}`, `c${n}`];
+    nodes.push({ id: doc, type: "Document" }, { id: chunk, type: "Chunk" });
+    edges.push({ type: "CONTAINS", startNodeId: doc, endNodeId: chunk });
+    for (const id of [`e${n}-1`, `e${n}-2`]) {
+      nodes.push({ id, type: "Entity", category: "OTHER", connections: 1 });
+      edges.push({ type: "MENTIONS", startNodeId: chunk, endNodeId: id });
+    }
+    for (const topic of topics) {
+      edges.push({ type: "CATEGORIZES", startNodeId: topic, endNodeId: doc });
+    }
+  }
+  return { nodes, edges };
+}
+const countTypes = ({ nodes }: GraphData) => ({
+  documents: nodes.filter((n) => n.type === "Document").length,
+  topics: nodes.filter((n) => n.type === "Topic").length,
+  entities: nodes.filter((n) => n.type === "Entity").length,
+});
+
+test("many documents leave room for entities", () => {
+  const view = buildGraphView(manyDocuments(50), { maxNodes: 50 });
+  assert.deepEqual(countTypes(view), {
+    documents: 25,
+    topics: 0,
+    entities: 25,
+  });
+  assert.equal(view.documentCount, 50);
+  assert.ok(ids(view).includes("d0") && !ids(view).includes("d49"), "newest");
+});
+
+test("many documents leave room for topics too", () => {
+  const view = buildGraphView(manyDocuments(50, ["t1", "t2"]), {
+    maxNodes: 50,
+  });
+  assert.deepEqual(countTypes(view), {
+    documents: 23,
+    topics: 2,
+    entities: 25,
+  });
+});
+
+test("documents fill the space that entities don't need", () => {
+  const graph = manyDocuments(50, ["t1"]);
+  const view = buildGraphView(graph, { maxNodes: 50, entityTypes: ["DATE"] });
+  assert.deepEqual(countTypes(view), { documents: 49, topics: 1, entities: 0 });
 });
 
 test("entity type filter keeps documents and matching entities", () => {
