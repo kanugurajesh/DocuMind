@@ -95,6 +95,12 @@ export async function DELETE(request: NextRequest) {
     }
 
     try {
+      // Tells processDocument to stop and clean up if it is still running
+      await documentsCollection.updateOne(
+        { docId, userId },
+        { $set: { deletingAt: new Date() } },
+      );
+
       // Vectors first: they are what search and chat read
       await deleteVectorsByDocId(docId, userId);
 

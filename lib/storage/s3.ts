@@ -5,6 +5,7 @@ import {
   HeadBucketCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
+  type ListObjectsV2CommandOutput,
   PutObjectCommand,
   type PutObjectCommandOutput,
   S3Client,
@@ -230,6 +231,41 @@ export async function deleteFile(key: string): Promise<void> {
   }
 }
 
+// Delete all of a user's files, including any with no document record
+export async function deleteUserFiles(userId: string): Promise<void> {
+  const s3 = getS3Client();
+  let continuationToken: string | undefined;
+
+  do {
+    let page: ListObjectsV2CommandOutput;
+    try {
+      page = await s3.send(
+        new ListObjectsV2Command({
+          Bucket: getBucketName(),
+          // The slash keeps "user_1" from matching "user_10"
+          Prefix: `${userId}/`,
+          ContinuationToken: continuationToken,
+        }),
+      );
+    } catch (error) {
+      // The local bucket is only created by the first upload
+      if (
+        getStorageMode() === "local" &&
+        (error as Error).name === "NoSuchBucket"
+      ) {
+        return;
+      }
+      console.error("Error listing user files:", error);
+      throw error;
+    }
+
+    await Promise.all(
+      (page.Contents ?? []).map(({ Key }) => Key && deleteFile(Key)),
+    );
+    continuationToken = page.NextContinuationToken;
+  } while (continuationToken);
+}
+
 // Get file metadata
 export async function getFileMetadata(key: string) {
   const s3 = getS3Client();
@@ -281,6 +317,7 @@ export default {
   downloadFile,
   getFileDownloadUrl,
   deleteFile,
+  deleteUserFiles,
   getFileMetadata,
   listUserFiles,
 };

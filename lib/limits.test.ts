@@ -31,6 +31,7 @@ const modules: Record<string, Record<string, unknown>> = {
       insertOne: doWork,
     }),
   },
+  "@/lib/account": { isAccountBeingDeleted: async () => false },
   "@/lib/ai/chat": {
     generateChatResponse: async () => {
       work++;
@@ -44,7 +45,7 @@ const modules: Record<string, Record<string, unknown>> = {
   "@/lib/ai/entities": { processEntityClustering: doWork },
   "@/lib/ai/document-similarity": { processDocumentSimilarity: doWork },
   "@/lib/ai/topic-modeling": { processTopicModeling: doWork },
-  "@/lib/storage/s3": { uploadFileBuffer: doWork },
+  "@/lib/storage/s3": { deleteFile: doWork, uploadFileBuffer: doWork },
 };
 
 type Handler = (request: NextRequest) => Promise<Response>;

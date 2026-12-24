@@ -4,6 +4,7 @@ import { authConfig } from "./auth.config";
 
 const isProtectedRoute = createRouteMatcher([
   "/dashboard(.*)",
+  "/api/account(.*)",
   "/api/documents(.*)",
   "/api/chat(.*)",
   "/api/upload(.*)",

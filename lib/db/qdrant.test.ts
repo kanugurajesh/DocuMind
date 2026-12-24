@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
-import { deleteVectorsByDocId } from "./qdrant";
+import { deleteUserVectors, deleteVectorsByDocId } from "./qdrant";
 
 // A stand-in for Qdrant: each test sets how it answers
 let respond: (path: string) => { status: number; body: unknown };
@@ -47,6 +47,18 @@ test("deleting waits for Qdrant and only matches the user's document", async () 
   assert.match(request.path, /wait=true/);
   assert.deepEqual(JSON.parse(request.body).filter.must, [
     { key: "docId", match: { value: "doc-1" } },
+    { key: "userId", match: { value: "user-1" } },
+  ]);
+});
+
+test("deleting an account's vectors only matches that user", async () => {
+  respond = () => ok({ status: "completed", operation_id: 1 });
+  await deleteUserVectors("user-1");
+
+  const request = requests.find(({ path }) => path.includes("/points/delete"));
+  assert.ok(request);
+  assert.match(request.path, /wait=true/);
+  assert.deepEqual(JSON.parse(request.body).filter.must, [
     { key: "userId", match: { value: "user-1" } },
   ]);
 });

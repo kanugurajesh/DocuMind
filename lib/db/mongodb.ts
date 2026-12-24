@@ -78,6 +78,17 @@ export async function getRateLimitsCollection() {
   return db.collection<RateLimitDoc>("rate_limits");
 }
 
+// Marks an account that is being deleted, so uploads still in progress stop
+export interface AccountDeletionDoc {
+  _id: string; // the user's ID
+  expiresAt: Date;
+}
+
+export async function getAccountDeletionsCollection() {
+  const { db } = await connectToDatabase();
+  return db.collection<AccountDeletionDoc>("account_deletions");
+}
+
 // Helper function to ensure indexes are created
 export async function ensureIndexes() {
   const documentsCollection = await getDocumentsCollection();

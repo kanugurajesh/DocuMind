@@ -60,14 +60,14 @@ export const useAuthUser: () => AuthUserResult = isLocalAuth
   : useClerkAuthUser;
 
 interface AuthActions {
-  signOut: () => void;
+  signOut: () => Promise<void>;
   openUserProfile: () => void;
 }
 
 function useLocalAuthActions(): AuthActions {
   return {
-    signOut: () => {
-      nextAuthSignOut({ callbackUrl: "/" });
+    signOut: async () => {
+      await nextAuthSignOut({ callbackUrl: "/" });
     },
     // No hosted account-management UI in local mode — callers should hide
     // the menu item that would trigger this rather than call it.
@@ -78,9 +78,7 @@ function useLocalAuthActions(): AuthActions {
 function useClerkAuthActions(): AuthActions {
   const { signOut, openUserProfile } = useClerk();
   return {
-    signOut: () => {
-      signOut({ redirectUrl: "/" });
-    },
+    signOut: () => signOut({ redirectUrl: "/" }),
     openUserProfile,
   };
 }

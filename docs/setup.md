@@ -231,7 +231,7 @@ The bucket is created automatically on first run if it doesn't exist.
 **Cloud (AWS S3):**
 
 1. Create an S3 bucket in your AWS account
-2. Create an IAM user/role with read/write access to that bucket
+2. Create an IAM user/role that can read, write, delete and list files in that bucket (`s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` and `s3:ListBucket`)
 
 Set in `.env.local`:
 ```env
@@ -333,6 +333,7 @@ The default for all six is `cloud` when the variable is unset in code — the sh
 > **Note:** With `AUTH_MODE=local`, a production build (`npm start`) outside Vercel also needs `AUTH_TRUST_HOST=true` in `.env.local`, otherwise Auth.js rejects sign-in with `UntrustedHost`. `npm run dev` doesn't.
 
 - Local auth has no email verification or password reset. Add those, or use Clerk (`AUTH_MODE=cloud`), before opening the app to real users.
+- With Clerk, turn off the setting that lets users delete their own accounts in the Clerk dashboard. That button, and deleting a user in the dashboard, only removes the login and leaves their documents behind. **Delete Account** in the app's user menu removes both.
 - Use a strong, unique `AUTH_SECRET`, and change the default Neo4j and MinIO passwords if those containers are reachable from outside your machine.
 - Sign-in and sign-up are limited by IP address, taken from the last entry of `X-Forwarded-For`. Vercel sets it. Elsewhere, run the app behind one reverse proxy that adds the client's address: with no proxy the address can be forged, and behind two (such as a CDN and nginx) all visitors would share one limit.
 - Uploads are limited to 4.5 MB because Vercel refuses larger requests. On another host, raise `MAX_FILE_SIZE_MB` and `maxSizeKB` in `components/documents/DocumentUpload.tsx` together.

@@ -419,6 +419,35 @@ export async function deleteDocumentGraph(docId: string, userId: string) {
   }
 }
 
+// Delete everything in a user's graph
+export async function deleteUserGraph(userId: string) {
+  const session = getSession();
+
+  try {
+    for (const label of ["Document", "Chunk", "Entity", "Topic"]) {
+      let deleted: number;
+      do {
+        // In batches, so a large graph doesn't exceed the memory limit of one
+        // transaction
+        const result = await session.run(
+          `
+          MATCH (n:${label} {userId: $userId})
+          WITH n LIMIT 5000
+          DETACH DELETE n
+          `,
+          { userId },
+        );
+        deleted = result.summary.counters.updates().nodesDeleted;
+      } while (deleted > 0);
+    }
+  } catch (error) {
+    console.error("Error deleting user graph:", error);
+    throw error;
+  } finally {
+    await session.close();
+  }
+}
+
 // Create entity co-occurrence relationship
 export async function createEntityCooccurrenceRelationship(
   sourceEntityId: string,
@@ -656,7 +685,8 @@ export async function getUserDocuments(userId: string) {
   }
 }
 
-// Create topic node
+// Create topic node. Does nothing for a user with no documents left, so that
+// topic modeling can't add topics back while an account is being deleted.
 export async function createTopicNode(
   topicId: string,
   userId: string,
@@ -670,6 +700,8 @@ export async function createTopicNode(
   try {
     const result = await session.run(
       `
+      MATCH (d:Document {userId: $userId})
+      WITH d LIMIT 1
       MERGE (t:Topic {topicId: $topicId, userId: $userId})
       SET t.name = $name,
           t.description = $description,

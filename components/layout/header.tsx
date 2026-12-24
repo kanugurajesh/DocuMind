@@ -7,8 +7,11 @@ import {
   Menu,
   MessageSquare,
   Settings,
+  Trash2,
 } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
+import { DeleteAccountDialog } from "@/components/auth/delete-account-dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,6 +31,7 @@ interface HeaderProps {
 export function Header({ onMobileMenuToggle }: HeaderProps) {
   const { user, isLoaded } = useAuthUser();
   const { signOut, openUserProfile } = useAuthActions();
+  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/90">
@@ -151,6 +155,13 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
                     <LogOut className="mr-2 h-4 w-4" />
                     Sign Out
                   </DropdownMenuItem>
+                  <DropdownMenuItem
+                    className="cursor-pointer text-destructive focus:text-destructive focus:bg-destructive/10"
+                    onClick={() => setDeleteAccountOpen(true)}
+                  >
+                    <Trash2 className="mr-2 h-4 w-4" />
+                    Delete Account
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : (
@@ -166,6 +177,10 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
           </div>
         </div>
       </div>
+      <DeleteAccountDialog
+        open={deleteAccountOpen}
+        onOpenChange={setDeleteAccountOpen}
+      />
     </header>
   );
 }

@@ -20,11 +20,44 @@ export async function auth(): Promise<{ userId: string | null }> {
   if (isLocalAuth()) {
     const { auth: localAuth } = await import("@/auth");
     const session = await localAuth();
-    return { userId: session?.user?.id ?? null };
+    const userId = session?.user?.id;
+    // The session is a signed cookie, so it outlives a deleted account
+    if (!userId || !(await localUserExists(userId))) return { userId: null };
+    return { userId };
   }
 
   const { auth: clerkAuth } = await import("@clerk/nextjs/server");
   return clerkAuth();
+}
+
+async function localUserExists(userId: string): Promise<boolean> {
+  const { getUsersCollection } = await import("@/lib/db/mongodb");
+  const { ObjectId } = await import("mongodb");
+  const users = await getUsersCollection();
+  const user = await users.findOne(
+    { _id: new ObjectId(userId) },
+    { projection: { _id: 1 } },
+  );
+  return user !== null;
+}
+
+// Delete the user's login. Succeeds if it is already gone.
+export async function deleteLogin(userId: string): Promise<void> {
+  if (isLocalAuth()) {
+    const { getUsersCollection } = await import("@/lib/db/mongodb");
+    const { ObjectId } = await import("mongodb");
+    const users = await getUsersCollection();
+    await users.deleteOne({ _id: new ObjectId(userId) });
+    return;
+  }
+
+  const { clerkClient } = await import("@clerk/nextjs/server");
+  const clerk = await clerkClient();
+  try {
+    await clerk.users.deleteUser(userId);
+  } catch (error) {
+    if ((error as { status?: number })?.status !== 404) throw error;
+  }
 }
 
 export async function currentUser(): Promise<NormalizedUser | null> {

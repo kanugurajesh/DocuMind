@@ -1,9 +1,10 @@
 import { auth } from "@/lib/auth";
 import { after, type NextRequest, NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
+import { isAccountBeingDeleted } from "@/lib/account";
 import { getDocumentsCollection } from "@/lib/db/mongodb";
 import { getQuotaError, limitRequests } from "@/lib/limits";
-import { uploadFileBuffer } from "@/lib/storage/s3";
+import { deleteFile, uploadFileBuffer } from "@/lib/storage/s3";
 import type { Document } from "@/types";
 
 export async function POST(request: NextRequest) {
@@ -111,6 +112,17 @@ export async function POST(request: NextRequest) {
 
     const documentsCollection = await getDocumentsCollection();
     await documentsCollection.insertOne(document);
+
+    // Checked after the insert: a deletion that starts later finds the record
+    // and removes it, and one that started earlier is seen here
+    if (await isAccountBeingDeleted(userId)) {
+      await deleteFile(`${userId}/${docId}/${filename}`);
+      await documentsCollection.deleteOne({ docId, userId });
+      return NextResponse.json(
+        { success: false, error: "This account is being deleted" },
+        { status: 403 },
+      );
+    }
 
     // Run the processing pipeline after the response is sent. `after()` keeps
     // the function alive until it finishes on serverless hosts (e.g. Vercel),

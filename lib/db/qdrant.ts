@@ -209,17 +209,26 @@ export async function deleteVectorsByDocId(
   docId: string,
   userId: string,
 ): Promise<void> {
+  await deleteVectors([
+    { key: "docId", match: { value: docId } },
+    { key: "userId", match: { value: userId } },
+  ]);
+}
+
+// Delete the vectors of all of a user's documents. Throws unless they are gone.
+export async function deleteUserVectors(userId: string): Promise<void> {
+  await deleteVectors([{ key: "userId", match: { value: userId } }]);
+}
+
+async function deleteVectors(
+  must: Array<{ key: string; match: { value: string } }>,
+): Promise<void> {
   const client = getQdrantClient();
 
   try {
     await client.delete(COLLECTION_NAME, {
       wait: true, // otherwise Qdrant replies before deleting anything
-      filter: {
-        must: [
-          { key: "docId", match: { value: docId } },
-          { key: "userId", match: { value: userId } },
-        ],
-      },
+      filter: { must },
     });
   } catch (error) {
     // No collection means nothing was ever stored. Ask Qdrant to confirm it: a
@@ -239,4 +248,5 @@ export default {
   getDocumentChunks,
   insertVectors,
   deleteVectorsByDocId,
+  deleteUserVectors,
 };

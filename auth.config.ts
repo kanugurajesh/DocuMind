@@ -7,7 +7,12 @@ import type { NextAuthConfig } from "next-auth";
 // Next's Edge bundler rejects at build time.
 
 const protectedPageRoutes = ["/dashboard", "/graph"];
-const protectedApiRoutes = ["/api/documents", "/api/chat", "/api/upload"];
+const protectedApiRoutes = [
+  "/api/account",
+  "/api/documents",
+  "/api/chat",
+  "/api/upload",
+];
 
 function matchesRoute(pathname: string, routes: string[]): boolean {
   return routes.some(

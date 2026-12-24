@@ -3,9 +3,14 @@ import { getDocumentsCollection } from "../db/mongodb";
 import {
   createChunkNodes,
   createDocumentNode,
+  deleteDocumentGraph,
   ensureNeo4jConstraints,
 } from "../db/neo4j";
-import { initializeQdrantCollection, insertVectors } from "../db/qdrant";
+import {
+  deleteVectorsByDocId,
+  initializeQdrantCollection,
+  insertVectors,
+} from "../db/qdrant";
 import { generateEmbeddings } from "./embeddings";
 import {
   processCrossDocumentEntityResolution,
@@ -87,6 +92,7 @@ export async function processDocument(
     });
 
     // Step 5: Store vectors in Qdrant
+    await stopIfDeleted(docId, userId);
     console.log("Step 5: Storing vectors in Qdrant...");
     // Ensure Qdrant collection exists before inserting vectors
     await initializeQdrantCollection();
@@ -112,6 +118,7 @@ export async function processDocument(
     );
 
     // Step 7: Extract entities and populate knowledge graph
+    await stopIfDeleted(docId, userId);
     console.log("Step 7: Extracting entities and relationships...");
     const chunkData = chunks.map((chunk, index) => ({
       id: vectorData[index].id, // Use the same UUID as the chunk node
@@ -132,6 +139,9 @@ export async function processDocument(
       extractedEntities,
     );
 
+    // After the last write, so a deletion that starts later removes everything
+    await stopIfDeleted(docId, userId);
+
     // Step 9: Update document status to completed
     console.log("Step 9: Updating document status...");
     await updateDocumentStatus(docId, "completed");
@@ -149,6 +159,17 @@ export async function processDocument(
   } catch (error) {
     console.error(`Error processing document ${docId}:`, error);
 
+    // The deletion may have run before the last vectors or graph nodes were
+    // written, so remove them here too
+    try {
+      if (await isDeleted(docId, userId)) {
+        await deleteVectorsByDocId(docId, userId);
+        await deleteDocumentGraph(docId, userId);
+      }
+    } catch (cleanupError) {
+      console.error(`Error cleaning up document ${docId}:`, cleanupError);
+    }
+
     // Update document status to failed
     await updateDocumentStatus(
       docId,
@@ -163,6 +184,22 @@ export async function processDocument(
       entitiesExtracted: 0,
       error: error instanceof Error ? error.message : "Unknown error",
     };
+  }
+}
+
+// Whether the document was deleted, or is being deleted
+async function isDeleted(docId: string, userId: string): Promise<boolean> {
+  const documentsCollection = await getDocumentsCollection();
+  const document = await documentsCollection.findOne(
+    { docId, userId },
+    { projection: { deletingAt: 1 } },
+  );
+  return !document || Boolean(document.deletingAt);
+}
+
+async function stopIfDeleted(docId: string, userId: string): Promise<void> {
+  if (await isDeleted(docId, userId)) {
+    throw new Error("Processing stopped because the document was deleted");
   }
 }
 
