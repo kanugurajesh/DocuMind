@@ -337,7 +337,10 @@ The default for all six is `cloud` when the variable is unset in code — the sh
 - Uploads are limited to 4.5 MB because Vercel refuses larger requests. On another host, raise `MAX_FILE_SIZE_MB` and `maxSizeKB` in `components/documents/DocumentUpload.tsx` together.
 - Daily and storage limits per user are the `MAX_*_PER_USER` and `MAX_QUESTIONS_PER_DAY` variables. The hourly and per-minute limits are in `lib/limits.ts`. The daily limit resets at midnight UTC.
 - Set a spending limit or budget alert on the Gemini account too, since the app only limits each user, not the total.
-- Documents are processed inside the web app after the upload response is sent, so the host must allow long-running requests. See the README's [limitations](../README.md#limitations).
+- Before the first start, and after each update, run `npm run db:init` with the production settings. It creates the database indexes, the Qdrant collection and the Neo4j constraints, and checks that the storage bucket exists. Repeating it is safe.
+- Point your uptime monitor at `/api/health`. It answers 200 when the app can reach MongoDB, Qdrant, Neo4j and file storage, and 503 when it can't. The reason is only in the server's logs. It doesn't check the AI provider.
+- `docker-compose.yml` is for development. Its passwords are public, so its ports only accept connections from the same machine.
+- Documents are processed inside the web app after the upload response is sent, so the host must allow long-running requests. Processing carries on after a restart.
 
 ## Troubleshooting
 

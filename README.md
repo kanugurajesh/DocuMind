@@ -210,7 +210,7 @@ Chat and embeddings can use different providers. Storage, databases and login wo
 | Agent instead of one large search | Similar accuracy, but about half the tokens on simple questions | About twice the tokens on multi-step ones, and more variable response times |
 | No graph in chat | It added nothing measurable | The graph has to earn its place through exploration |
 | Agent loop written by hand | About 200 lines with no database imports, so the app and the evaluation run the same code | No framework features such as tracing |
-| Processing inside the web app | Nothing extra to deploy | A restart interrupts it (see [limitations](#limitations)) |
+| Processing inside the web app, as durable workflows | Nothing extra to deploy, and it carries on after a restart | Heavy uploads share the server with page requests |
 
 ## Security
 
@@ -222,7 +222,6 @@ Chat and embeddings can use different providers. Storage, databases and login wo
 
 ## Limitations
 
-- **Processing isn't a job queue.** If the server restarts partway through, that document stays in "processing" and has to be deleted and uploaded again.
 - **Chat has no memory.** Each question is answered on its own, and conversations aren't saved.
 - **Answers vary between runs.** The same multi-step question can succeed once and fail the next time.
 - **The agent may guess more.** It declined 37% of the unanswerable test questions, against 50% for one search, though that is only 10 questions.
