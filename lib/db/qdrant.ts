@@ -11,7 +11,9 @@ export function getQdrantClient(): QdrantClient {
     } else {
       const qdrantUrl = process.env.QDRANT_URL;
       if (!qdrantUrl) {
-        throw new Error("QDRANT_URL environment variable is not set (required for cloud mode)");
+        throw new Error(
+          "QDRANT_URL environment variable is not set (required for cloud mode)",
+        );
       }
       const config: any = { url: qdrantUrl };
       if (process.env.QDRANT_API_KEY) {
@@ -117,15 +119,15 @@ export async function searchVectors(
   }
 
   try {
-    const response = await client.search(COLLECTION_NAME, {
-      vector: queryVector,
+    const { points } = await client.query(COLLECTION_NAME, {
+      query: queryVector,
       limit,
       score_threshold: scoreThreshold,
       filter,
       with_payload: true,
     });
 
-    return response;
+    return points;
   } catch (error) {
     console.error("Error searching vectors:", error);
     throw error;

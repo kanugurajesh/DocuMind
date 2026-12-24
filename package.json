@@ -20,7 +20,7 @@
     "@aws-sdk/client-s3": "^3.892.0",
     "@aws-sdk/s3-request-presigner": "^3.892.0",
     "@clerk/nextjs": "^7.15.3",
-    "@qdrant/js-client-rest": "^1.15.1",
+    "@qdrant/js-client-rest": "^1.21.0",
     "@radix-ui/react-avatar": "^1.1.10",
     "@radix-ui/react-dialog": "^1.1.15",
     "@radix-ui/react-dropdown-menu": "^2.1.16",
