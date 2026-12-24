@@ -12,6 +12,8 @@ export interface Document {
   processingStatus: "pending" | "processing" | "completed" | "failed";
   errorMessage?: string;
   graphIncomplete?: boolean; // some entities could not be extracted
+  updatedAt?: Date;
+  runCheckedAt?: Date; // when its run was last seen to exist
   metadata?: {
     title?: string;
     author?: string;

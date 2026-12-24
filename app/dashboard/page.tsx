@@ -143,6 +143,29 @@ export default function DashboardPage() {
     }
   };
 
+  const handleDocumentReprocess = async (docId: string) => {
+    try {
+      await axios.post(`/api/documents/${docId}/reprocess`);
+      // Shown as pending at once, which also starts the status checks
+      setDocuments((prev) =>
+        prev.map((doc) =>
+          doc.docId === docId
+            ? {
+                ...doc,
+                processingStatus: "pending",
+                errorMessage: undefined,
+                graphIncomplete: undefined,
+              }
+            : doc,
+        ),
+      );
+    } catch (error: any) {
+      showToast.error(
+        error.response?.data?.error || "Failed to process the document again",
+      );
+    }
+  };
+
   const handleSearchResults = (results: SearchResult[], searching: boolean, query: string) => {
     setSearchResults(results);
     setIsSearching(searching);
@@ -422,6 +445,7 @@ export default function DashboardPage() {
                   <DocumentList
                     documents={currentPageItems as Document[]}
                     onDocumentDelete={handleDocumentDelete}
+                    onDocumentReprocess={handleDocumentReprocess}
                     onUploadClick={() => setShowUpload(true)}
                     onSamplesDone={(succeeded) =>
                       succeeded ? router.push("/chat") : fetchDocuments(false)

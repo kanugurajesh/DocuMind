@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { getDocumentsCollection } from "@/lib/db/mongodb";
 import { deleteDocumentGraph } from "@/lib/db/neo4j";
 import { deleteVectorsByDocId } from "@/lib/db/qdrant";
+import { failStoppedDocuments } from "@/lib/processing-runs";
 import { deleteFile } from "@/lib/storage/s3";
 
 // GET /api/documents - List user's documents
@@ -27,6 +28,11 @@ export async function GET(request: NextRequest) {
         ? Math.min(parsedLimit, 100)
         : 10;
     const skip = (page - 1) * limit;
+
+    // The list is still worth showing if this check fails
+    await failStoppedDocuments(userId).catch((error) =>
+      console.error("Error checking for stopped documents:", error),
+    );
 
     const documentsCollection = await getDocumentsCollection();
 

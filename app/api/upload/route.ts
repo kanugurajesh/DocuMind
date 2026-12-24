@@ -1,13 +1,12 @@
 import { auth } from "@/lib/auth";
 import { type NextRequest, NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
-import { start } from "workflow/api";
 import { isAccountBeingDeleted } from "@/lib/account";
 import { getDocumentsCollection } from "@/lib/db/mongodb";
 import { getQuotaError, limitRequests } from "@/lib/limits";
+import { startProcessing } from "@/lib/processing-runs";
 import { deleteFile, uploadFileBuffer } from "@/lib/storage/s3";
 import type { Document } from "@/types";
-import { processDocument } from "@/workflows/process-document";
 
 export async function POST(request: NextRequest) {
   try {
@@ -130,12 +129,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Runs in the background and carries on after a restart. The token allows
-    // only one run per document at a time.
     try {
-      await start(processDocument, [docId, userId], {
-        hook: { token: `document:${docId}` },
-      });
+      await startProcessing(docId, userId);
     } catch (error) {
       await discard(); // or it would stay "pending" for good
       throw error;

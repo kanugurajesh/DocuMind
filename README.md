@@ -146,7 +146,7 @@ flowchart TB
     E --> F["<b>Completed</b><br/>the dashboard updates"]
 ```
 
-The upload returns immediately and the rest runs in the background, while the dashboard checks the status every 3 seconds. The background work is a [Workflow](https://workflow-sdk.dev) (`workflows/process-document.ts`): a failed step is tried again, and a restart continues from the last finished step. Each document has at most one run at a time, and each user at most two documents in progress. Search and entity extraction use different text sizes on purpose: small chunks make search more accurate, while extraction works better with more context and needs fewer LLM calls.
+The upload returns immediately and the rest runs in the background, while the dashboard checks the status every 3 seconds. The background work is a [Workflow](https://workflow-sdk.dev) (`workflows/process-document.ts`): a failed step is tried again, and a restart continues from the last finished step. Each document has at most one run at a time, and each user at most two documents in progress. If a document fails, or its run is lost, the dashboard says so and offers to try again. Search and entity extraction use different text sizes on purpose: small chunks make search more accurate, while extraction works better with more context and needs fewer LLM calls.
 
 ### From question to answer
 

@@ -10,6 +10,7 @@ import {
   FileType,
   HardDrive,
   MoreVertical,
+  RotateCw,
   Trash2,
   X,
   ExternalLink,
@@ -47,12 +48,14 @@ import type { DocumentCardProps } from "@/types";
 export function DocumentCard({
   document,
   onDelete,
+  onReprocess,
   onClick,
 }: DocumentCardProps) {
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isReprocessing, setIsReprocessing] = useState(false);
 
   const StatusIcon = getStatusIcon(document.processingStatus);
   const { icon: FileIconComponent, className: fileIconClass } = getFileIcon(
@@ -68,6 +71,26 @@ export function DocumentCard({
     };
     return <StatusIcon {...iconProps} />;
   };
+
+  const handleReprocess = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setIsReprocessing(true);
+    await onReprocess(document.docId);
+    setIsReprocessing(false);
+  };
+
+  const reprocessButton = (
+    <Button
+      variant="outline"
+      size="sm"
+      className="shrink-0"
+      onClick={handleReprocess}
+      disabled={isReprocessing}
+    >
+      <RotateCw className={isReprocessing ? "animate-spin" : ""} />
+      {isReprocessing ? "Starting…" : "Try again"}
+    </Button>
+  );
 
   const handleDeleteClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -214,14 +237,29 @@ export function DocumentCard({
               )}
 
               {/* Error Message */}
-              {document.processingStatus === "failed" &&
-                document.errorMessage && (
-                  <div className="mt-2 p-3 bg-stamp-tint border border-destructive/40">
-                    <div className="flex items-center gap-2">
-                      <AlertCircle className="h-4 w-4 text-destructive" />
-                      <p className="text-sm text-destructive font-medium">
-                        {document.errorMessage}
+              {document.processingStatus === "failed" && (
+                <div className="mt-2 p-3 bg-stamp-tint border border-destructive/40">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <AlertCircle className="h-4 w-4 shrink-0 text-destructive" />
+                    <p className="flex-1 basis-28 text-sm text-destructive font-medium">
+                      {document.errorMessage || "Processing failed."}
+                    </p>
+                    {reprocessButton}
+                  </div>
+                </div>
+              )}
+
+              {/* Usable, but part of the graph is missing */}
+              {document.processingStatus === "completed" &&
+                document.graphIncomplete && (
+                  <div className="mt-2 p-3 border border-border bg-muted">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <AlertCircle className="h-4 w-4 shrink-0 text-muted-foreground" />
+                      <p className="flex-1 basis-28 text-sm text-muted-foreground">
+                        Search works, but parts of this document are missing
+                        from the knowledge graph.
                       </p>
+                      {reprocessButton}
                     </div>
                   </div>
                 )}

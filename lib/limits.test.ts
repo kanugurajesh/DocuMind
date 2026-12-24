@@ -66,6 +66,9 @@ before(async () => {
   routes.chat = (await import("@/app/api/chat/route")).POST;
   routes.search = (await import("@/app/api/search/route")).POST;
   routes.upload = (await import("@/app/api/upload/route")).POST;
+  const reprocess = await import("@/app/api/documents/[docId]/reprocess/route");
+  routes.reprocess = (request) =>
+    reprocess.POST(request, { params: Promise.resolve({ docId: "a" }) });
   routes.cluster = (await import("@/app/api/graph/cluster/route")).POST;
   routes.similarity = (await import("@/app/api/graph/similarity/route")).POST;
   routes.topics = (await import("@/app/api/graph/topics/route")).POST;
@@ -105,6 +108,7 @@ const userRoutes: Array<[string, number, () => NextRequest]> = [
   ["chat", 10, question],
   ["search", 30, question],
   ["upload", 30, () => post(new FormData())],
+  ["reprocess", 30, () => post({})],
   ["cluster", 10, () => post({})],
   ["similarity", 10, () => post({})],
   ["topics", 10, () => post({})],

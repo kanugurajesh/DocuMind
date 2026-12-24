@@ -11,6 +11,7 @@ import { SampleDocumentsButton } from "./SampleDocumentsButton";
 export function DocumentList({
   documents,
   onDocumentDelete,
+  onDocumentReprocess,
   onDocumentSelect,
   onUploadClick,
   onSamplesDone,
@@ -74,6 +75,7 @@ export function DocumentList({
           key={document.docId}
           document={document}
           onDelete={onDocumentDelete}
+          onReprocess={onDocumentReprocess}
           onClick={() => onDocumentSelect?.(document)}
         />
       ))}

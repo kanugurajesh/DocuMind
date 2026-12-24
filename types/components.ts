@@ -10,6 +10,7 @@ import type {
 export interface DocumentListProps {
   documents: Document[];
   onDocumentDelete: (docId: string) => void;
+  onDocumentReprocess: (docId: string) => Promise<void>;
   onDocumentSelect?: (document: Document) => void;
   onUploadClick?: () => void;
   onSamplesDone?: (succeeded: boolean) => void;
@@ -19,6 +20,7 @@ export interface DocumentListProps {
 export interface DocumentCardProps {
   document: Document;
   onDelete: (docId: string) => void;
+  onReprocess: (docId: string) => Promise<void>;
   onClick?: () => void;
 }
 
