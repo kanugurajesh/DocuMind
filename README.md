@@ -219,6 +219,7 @@ Chat and embeddings can use different providers. Storage, databases and login wo
 - Sign-in, chat, search, uploads and the graph tools are rate limited, and each user has a cap on documents, storage and daily questions.
 - Uploads are limited by type and size (4.5 MB by default). The type is checked against the file's contents, Word files that unpack to more than 10 MB are refused, and file names are cleaned before storage.
 - A Content-Security-Policy limits pages to this app and, with Clerk, its login service. Other sites can't embed the app.
+- Automated tests check, against real databases, that one user can't read, search, download or delete another's documents.
 - Images in model answers are not rendered, so a malicious document can't make the browser call another site.
 
 ## Limitations
@@ -232,7 +233,7 @@ Chat and embeddings can use different providers. Storage, databases and login wo
 ## Development
 
 ```bash
-npm test            # unit tests
+npm test            # needs the databases running for the tests that keep users apart
 npm run lint        # Biome
 npm run build       # production build
 npm run eval -- retrieval --embed=ollama --split=test

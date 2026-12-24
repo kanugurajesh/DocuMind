@@ -40,8 +40,9 @@ export async function testQdrantConnection(): Promise<boolean> {
   }
 }
 
-// Collection name for document chunks
-export const COLLECTION_NAME = "documind_chunks";
+// Collection name for document chunks. Tests use their own.
+export const COLLECTION_NAME =
+  process.env.QDRANT_COLLECTION ?? "documind_chunks";
 
 // Initialize collection with proper configuration
 export async function initializeQdrantCollection() {
