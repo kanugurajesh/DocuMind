@@ -9,7 +9,7 @@
     "format": "biome format --write",
     "build": "next build",
     "vercel-build": "next build",
-    "test": "node --experimental-test-module-mocks --import tsx --test eval/metrics.test.ts lib/account.test.ts lib/ai/client.test.ts lib/ai/complete.test.ts lib/ai/entities.test.ts lib/ai/processing.test.ts lib/chat-events.test.ts lib/citations.test.ts lib/db/qdrant.test.ts lib/graph-view.test.ts lib/health.test.ts lib/limits.test.ts lib/processing-runs.test.ts lib/security-headers.test.ts",
+    "test": "node --experimental-test-module-mocks --import tsx --test eval/metrics.test.ts lib/account.test.ts lib/ai/client.test.ts lib/ai/complete.test.ts lib/ai/entities.test.ts lib/ai/entity-links.test.ts lib/ai/processing.test.ts lib/chat-events.test.ts lib/citations.test.ts lib/db/qdrant.test.ts lib/graph-view.test.ts lib/health.test.ts lib/limits.test.ts lib/processing-runs.test.ts lib/security-headers.test.ts",
     "eval": "node --env-file-if-exists=.env.local --import tsx eval/run.ts",
     "eval:agent": "node --env-file-if-exists=.env.local --import tsx eval/agent.ts",
     "db:init": "node --env-file-if-exists=.env.local --import tsx scripts/init-databases.ts",

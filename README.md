@@ -185,7 +185,7 @@ sequenceDiagram
 | **Entity extraction** | Every upload | The LLM returns names with a type and confidence, plus relationships the text states. Each name is one node per user, shared by every document that mentions it |
 | **Co-occurrence** | Every upload | Links names found in the same passage, weighted by confidence and how close together they appear |
 | **Entity matching** | Every upload | Compares new names with existing ones by word overlap: `SAME_AS` above 0.8, `SIMILAR_TO` from 0.6 |
-| **Clustering** | On demand | Groups related names, such as "Woodward" and "Ralph Woodward" |
+| **Clustering** | On demand | Links related names, such as "Woodward" and "Ralph Woodward", with at most 20 links of each kind per name |
 | **Document similarity** | On demand | Links documents whose average embeddings have a cosine similarity above 0.7 |
 | **Topics** | On demand | The LLM names topics across the collection, then documents are assigned to them |
 
