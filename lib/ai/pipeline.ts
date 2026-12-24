@@ -96,12 +96,16 @@ export async function processDocument(
     console.log("Step 5: Storing vectors in Qdrant...");
     // Ensure Qdrant collection exists before inserting vectors
     await initializeQdrantCollection();
+    // An earlier run may have stored some or all of this document under other
+    // chunk IDs, so remove that first or its chunks would be there twice
+    await deleteVectorsByDocId(docId, userId);
     await insertVectors(vectorData);
 
     // Step 6: Create graph nodes in Neo4j
     console.log("Step 6: Creating graph structure in Neo4j...");
 
     await ensureNeo4jConstraints();
+    await deleteDocumentGraph(docId, userId); // from an earlier run, as above
 
     // Create document node
     await createDocumentNode(docId, userId, filename);
@@ -253,25 +257,6 @@ async function updateDocumentMetadata(docId: string, metadata: any) {
   }
 }
 
-// Process document with background job (can be called from API)
-export async function queueDocumentProcessing(
-  docId: string,
-  userId: string,
-  filename: string,
-  fileType: string,
-) {
-  // In a production environment, you would use a proper job queue like Bull or Agenda
-  // For now, we'll process immediately in the background
-  setImmediate(async () => {
-    try {
-      await processDocument(docId, userId, filename, fileType);
-    } catch (error) {
-      console.error("Background processing error:", error);
-    }
-  });
-}
-
 export default {
   processDocument,
-  queueDocumentProcessing,
 };

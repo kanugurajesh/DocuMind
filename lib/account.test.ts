@@ -72,8 +72,10 @@ const modules: Record<string, Record<string, unknown>> = {
   },
   "@/lib/db/qdrant": {
     initializeQdrantCollection: async () => {},
-    insertVectors: async (points: Array<{ payload: Owned }>) =>
-      void vectors.push(...points.map(({ payload }) => payload)),
+    insertVectors: async (points: Array<{ payload: Owned }>) => {
+      step("insert");
+      vectors.push(...points.map(({ payload }) => payload));
+    },
     deleteUserVectors: async (userId: string) => {
       step("qdrant");
       vectors = vectors.filter((vector) => vector.userId !== userId);
@@ -242,3 +244,30 @@ test("a document that isn't deleted is processed as before", async () => {
   assert.equal(result.success, true);
   assert.equal(docs[0].processingStatus, "completed");
 });
+
+test("processing a document again replaces its chunks and graph", async () => {
+  await processDocument("a", "user-1", "f.txt", "text/plain");
+  const once = { vectors: vectors.length, graph: graph.length };
+  const result = await processDocument("a", "user-1", "f.txt", "text/plain");
+  assert.equal(result.success, true);
+  assert.deepEqual({ vectors: vectors.length, graph: graph.length }, once);
+  assert.equal(vectors.filter(isOwned("a", "user-1")).length, 1);
+  assert.equal(vectors.filter(isOwned("b", "user-1")).length, 1);
+  assert.deepEqual(left("user-10"), otherUser);
+});
+
+for (const name of ["insert", "entities"]) {
+  test(`a retry after ${name} fails leaves one copy`, async () => {
+    failing = name;
+    onEntities = async () => step("entities");
+    await processDocument("a", "user-1", "f.txt", "text/plain");
+    assert.equal(docs[0].processingStatus, "failed");
+
+    failing = null;
+    await processDocument("a", "user-1", "f.txt", "text/plain");
+    assert.equal(docs[0].processingStatus, "completed");
+    assert.equal(vectors.filter(isOwned("a", "user-1")).length, 1);
+    // One document node and one from the entities
+    assert.equal(graph.filter(isOwned("a", "user-1")).length, 2);
+  });
+}
