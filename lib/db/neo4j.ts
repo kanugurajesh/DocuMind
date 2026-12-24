@@ -516,7 +516,7 @@ export async function createEntityRelationship(
         MERGE (e1)-[r:RELATED_TO {relation: $relationType}]->(e2)
         SET r.confidence = $confidence, r.context = $context, r.updatedAt = datetime()
         `,
-        { context: null, ...relationship, userId },
+        { ...relationship, context: relationship.context ?? null, userId },
       ),
     );
   } finally {
