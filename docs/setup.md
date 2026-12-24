@@ -107,6 +107,11 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 MAX_FILE_SIZE_MB=10
 MAX_CHUNK_SIZE=150
 
+# Limits per user
+MAX_DOCUMENTS_PER_USER=50
+MAX_STORAGE_MB_PER_USER=100
+MAX_QUESTIONS_PER_DAY=50
+
 # Must match the active embedding model's output size.
 # Ollama nomic-embed-text = 768
 # Gemini gemini-embedding-001 = 768 (requested at whatever size is set here)
@@ -329,6 +334,9 @@ The default for all six is `cloud` when the variable is unset in code — the sh
 
 - Local auth has no email verification or password reset. Add those, or use Clerk (`AUTH_MODE=cloud`), before opening the app to real users.
 - Use a strong, unique `AUTH_SECRET`, and change the default Neo4j and MinIO passwords if those containers are reachable from outside your machine.
+- Sign-in and sign-up are limited by IP address, taken from the last entry of `X-Forwarded-For`. Vercel sets it. Elsewhere, run the app behind one reverse proxy that adds the client's address: with no proxy the address can be forged, and behind two (such as a CDN and nginx) all visitors would share one limit.
+- Daily and storage limits per user are the `MAX_*_PER_USER` and `MAX_QUESTIONS_PER_DAY` variables. The hourly and per-minute limits are in `lib/limits.ts`. The daily limit resets at midnight UTC.
+- Set a spending limit or budget alert on the Gemini account too, since the app only limits each user, not the total.
 - Documents are processed inside the web app after the upload response is sent, so the host must allow long-running requests. See the README's [limitations](../README.md#limitations).
 
 ## Troubleshooting

@@ -66,6 +66,18 @@ export async function getUsersCollection() {
   return db.collection<LocalUserDoc>("users");
 }
 
+// How many requests a user, IP address or email made in one time window
+export interface RateLimitDoc {
+  _id: string;
+  count: number;
+  expiresAt: Date;
+}
+
+export async function getRateLimitsCollection() {
+  const { db } = await connectToDatabase();
+  return db.collection<RateLimitDoc>("rate_limits");
+}
+
 // Helper function to ensure indexes are created
 export async function ensureIndexes() {
   const documentsCollection = await getDocumentsCollection();

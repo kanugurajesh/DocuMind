@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { after, type NextRequest, NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
 import { getDocumentsCollection } from "@/lib/db/mongodb";
+import { getQuotaError, limitRequests } from "@/lib/limits";
 import { uploadFileBuffer } from "@/lib/storage/s3";
 import type { Document } from "@/types";
 
@@ -15,6 +16,10 @@ export async function POST(request: NextRequest) {
         { status: 401 },
       );
     }
+
+    // Before the file is read, since that is part of the cost
+    const limited = await limitRequests("upload", userId);
+    if (limited) return limited;
 
     // Parse form data
     const formData = await request.formData();
@@ -56,6 +61,14 @@ export async function POST(request: NextRequest) {
           error: `File size exceeds ${maxSizeMB}MB limit`,
         },
         { status: 400 },
+      );
+    }
+
+    const quotaError = await getQuotaError(userId, file.size);
+    if (quotaError) {
+      return NextResponse.json(
+        { success: false, error: quotaError },
+        { status: 403 },
       );
     }
 

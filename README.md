@@ -129,7 +129,7 @@ Each store has one job:
 | Store | Holds | Why not just one database? |
 |---|---|---|
 | **MinIO / S3** | Original files, downloaded through links that expire after 10 minutes | Files never pass through the database |
-| **MongoDB** | Document records, processing status, local accounts | Simple lookups by user; the record is the source of truth for what exists |
+| **MongoDB** | Document records, processing status, local accounts, rate limit counters | Simple lookups by user; the record is the source of truth for what exists |
 | **Qdrant** | Chunk text and embeddings | Vector search filtered by user inside the query |
 | **Neo4j** | Documents, chunks, entities, topics and their links | Following connections across documents |
 
@@ -216,6 +216,7 @@ Chat and embeddings can use different providers. Storage, databases and login wo
 
 - Every document, search, chat and graph route checks the session on the server, and searches, files and graph data are filtered by user.
 - Local login uses Auth.js with bcrypt-hashed passwords. Clerk is available as the cloud option.
+- Sign-in, chat, search, uploads and the graph tools are rate limited, and each user has a cap on documents, storage and daily questions.
 - Uploads are limited by type and size (10 MB by default), and file names are cleaned before storage.
 - Images in model answers are not rendered, so a malicious document can't make the browser call another site.
 

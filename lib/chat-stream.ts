@@ -2,6 +2,8 @@ import type { ChatRequest, ChatResponse } from "@/types";
 import { type ChatEvent, readChatEvents } from "./chat-events";
 
 export class SessionEndedError extends Error {}
+// Its message is written for the user
+export class RateLimitedError extends Error {}
 
 // Ask a question, reporting progress until the answer is complete
 export async function askDocuments(
@@ -16,6 +18,9 @@ export async function askDocuments(
     signal,
   });
   if (response.status === 401) throw new SessionEndedError();
+  if (response.status === 429) {
+    throw new RateLimitedError((await response.json()).error);
+  }
   if (!response.ok || !response.body) {
     throw new Error(`Chat request failed (${response.status})`);
   }

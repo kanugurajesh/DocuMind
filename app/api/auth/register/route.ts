@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import { type NextRequest, NextResponse } from "next/server";
 import { getUsersCollection } from "@/lib/db/mongodb";
+import { getClientIp, limitRequests } from "@/lib/limits";
 import type { ErrorResponse } from "@/types";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -46,6 +47,12 @@ export async function POST(request: NextRequest) {
         { status: 400 },
       );
     }
+
+    const limited = await limitRequests(
+      "register",
+      getClientIp(request.headers),
+    );
+    if (limited) return limited;
 
     const usersCollection = await getUsersCollection();
     // Idempotent — cheap no-op once the index already exists. ensureIndexes()

@@ -7,6 +7,7 @@ import {
   handleApiError,
 } from "@/lib/api/error-handling";
 import { type ChatEvent, MAX_QUESTION_LENGTH } from "@/lib/chat-events";
+import { limitRequests } from "@/lib/limits";
 import type { ChatRequest } from "@/types";
 
 // POST /api/chat - Answer a question, streaming progress as ChatEvent lines
@@ -29,6 +30,11 @@ export const POST = withAuth(async ({ userId, request }) => {
     if (accessError) {
       return createForbiddenError();
     }
+
+    const limited =
+      (await limitRequests("chat", userId)) ??
+      (await limitRequests("dailyQuestions", userId));
+    if (limited) return limited;
 
     const context = {
       query: body.query.trim(),

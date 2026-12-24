@@ -3,7 +3,7 @@
 import { FlaskConical, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { addSampleDocuments } from "@/lib/sample-documents";
+import { addSampleDocuments, UploadLimitError } from "@/lib/sample-documents";
 import { showToast } from "@/lib/toast";
 
 interface SampleDocumentsButtonProps {
@@ -22,7 +22,11 @@ export function SampleDocumentsButton({ onDone }: SampleDocumentsButtonProps) {
       succeeded = true;
     } catch (error) {
       console.error("Error adding sample documents:", error);
-      showToast.error("Couldn't add all the sample documents");
+      showToast.error(
+        error instanceof UploadLimitError
+          ? error.message
+          : "Couldn't add all the sample documents",
+      );
     }
     setAdding(false);
     onDone(succeeded);

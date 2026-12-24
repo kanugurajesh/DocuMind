@@ -28,7 +28,11 @@ export function LocalSignInForm() {
     });
 
     if (result?.error) {
-      setError("That email and password don't match a record on file.");
+      setError(
+        result.code?.startsWith("rate_limited")
+          ? "Too many sign-in attempts. Wait 15 minutes, then try again."
+          : "That email and password don't match a record on file.",
+      );
       setSubmitting(false);
       return;
     }

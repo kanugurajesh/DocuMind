@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
 import { type NextRequest, NextResponse } from "next/server";
 import { performDocumentSearch } from "@/lib/ai/chat";
+import { limitRequests } from "@/lib/limits";
 import type { SearchApiResponse, SearchRequest } from "@/types";
 
 // POST /api/search - Search documents
@@ -31,6 +32,9 @@ export async function POST(request: NextRequest) {
         { status: 403 },
       );
     }
+
+    const limited = await limitRequests("search", userId);
+    if (limited) return limited;
 
     // Perform document search
     const searchResults = await performDocumentSearch({

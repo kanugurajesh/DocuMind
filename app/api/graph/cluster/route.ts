@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
 import { type NextRequest, NextResponse } from "next/server";
 import { processEntityClustering } from "@/lib/ai/entities";
+import { limitRequests } from "@/lib/limits";
 
 // POST /api/graph/cluster - Trigger entity clustering for user
 export async function POST(_request: NextRequest) {
@@ -12,6 +13,9 @@ export async function POST(_request: NextRequest) {
         { status: 401 },
       );
     }
+
+    const limited = await limitRequests("graphCluster", userId);
+    if (limited) return limited;
 
     // Trigger entity clustering process
     await processEntityClustering(userId);

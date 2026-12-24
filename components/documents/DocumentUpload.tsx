@@ -27,6 +27,7 @@ export function DocumentUpload({
       setUploading(true);
 
       for (const file of acceptedFiles) {
+        let limitReached = false;
         try {
           // Validate file size
           if (file.size > maxSizeKB * 1024) {
@@ -91,6 +92,7 @@ export function DocumentUpload({
           const fullErrorMsg = `Failed to upload "${file.name}": ${errorMessage}`;
           showToast.error(fullErrorMsg);
           onUploadError(fullErrorMsg);
+          limitReached = [403, 429].includes(error.response?.status);
         }
 
         // Remove from progress tracking
@@ -99,6 +101,9 @@ export function DocumentUpload({
           delete newProgress[file.name];
           return newProgress;
         });
+
+        // The remaining files would fail the same way
+        if (limitReached) break;
       }
 
       setUploading(false);

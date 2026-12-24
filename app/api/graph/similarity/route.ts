@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
 import { type NextRequest, NextResponse } from "next/server";
 import { processDocumentSimilarity } from "@/lib/ai/document-similarity";
+import { limitRequests } from "@/lib/limits";
 
 // POST /api/graph/similarity - Trigger document similarity analysis
 export async function POST(_request: NextRequest) {
@@ -12,6 +13,9 @@ export async function POST(_request: NextRequest) {
         { status: 401 },
       );
     }
+
+    const limited = await limitRequests("graphSimilarity", userId);
+    if (limited) return limited;
 
     // Trigger document similarity analysis
     await processDocumentSimilarity(userId);

@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth";
 import { type NextRequest, NextResponse } from "next/server";
 import { processTopicModeling } from "@/lib/ai/topic-modeling";
+import { limitRequests } from "@/lib/limits";
 
 // POST /api/graph/topics - Trigger topic modeling for user documents
 export async function POST(_request: NextRequest) {
@@ -12,6 +13,9 @@ export async function POST(_request: NextRequest) {
         { status: 401 },
       );
     }
+
+    const limited = await limitRequests("graphTopics", userId);
+    if (limited) return limited;
 
     // Trigger topic modeling process
     await processTopicModeling(userId);

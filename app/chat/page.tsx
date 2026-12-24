@@ -8,7 +8,11 @@ import { ChatInterface } from "@/components/chat/ChatInterface";
 import { AppLayout } from "@/components/layout/app-layout";
 import { Button } from "@/components/ui/button";
 import { useAuthUser } from "@/lib/auth/client";
-import { askDocuments, SessionEndedError } from "@/lib/chat-stream";
+import {
+  askDocuments,
+  RateLimitedError,
+  SessionEndedError,
+} from "@/lib/chat-stream";
 import { isBeingProcessed } from "@/lib/utils";
 import type { ChatMessage, Document } from "@/types";
 
@@ -85,7 +89,9 @@ export default function ChatPage() {
           content:
             error instanceof SessionEndedError
               ? "Your session has ended. Sign in again, then retry."
-              : "Something went wrong while answering this question.",
+              : error instanceof RateLimitedError
+                ? error.message
+                : "Something went wrong while answering this question.",
           searches: undefined,
           timestamp: new Date(),
         }));
