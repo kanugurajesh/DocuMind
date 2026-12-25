@@ -9,6 +9,11 @@ import { currentUser } from "@/lib/auth";
 
 const isLocalAuth = process.env.NEXT_PUBLIC_AUTH_MODE === "local";
 const REPOSITORY = "https://github.com/kanugurajesh/DocuMind";
+const DEVELOPER_LINKS = [
+  { label: "GitHub", href: "https://github.com/kanugurajesh" },
+  { label: "LinkedIn", href: "https://www.linkedin.com/in/kanugurajesh" },
+  { label: "Email", href: "mailto:rajeshkanugu.work@gmail.com" },
+];
 
 const steps = [
   {
@@ -176,10 +181,22 @@ export default async function Home() {
       </section>
 
       <footer className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-8 sm:px-8">
-        <Logo className="text-base" />
-        <a href={REPOSITORY} className="link py-2">
-          Source code on GitHub
-        </a>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <Logo className="text-base" />
+          <a href={REPOSITORY} className="link py-2">
+            Source code
+          </a>
+        </div>
+        <address className="flex flex-wrap items-center gap-x-5 not-italic">
+          <span className="w-full py-2 sm:w-auto">
+            Developed by Kanugu Rajesh
+          </span>
+          {DEVELOPER_LINKS.map(({ label, href }) => (
+            <a key={label} href={href} className="link py-2">
+              {label}
+            </a>
+          ))}
+        </address>
       </footer>
     </div>
   );

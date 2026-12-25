@@ -287,6 +287,10 @@ docs/           Setup guide
 
 </details>
 
+## Developer
+
+**Kanugu Rajesh**: [GitHub](https://github.com/kanugurajesh), [LinkedIn](https://www.linkedin.com/in/kanugurajesh), [rajeshkanugu.work@gmail.com](mailto:rajeshkanugu.work@gmail.com)
+
 ## License
 
 Copyright 2025-2026 Kanugu Rajesh. Licensed under the [Apache License 2.0](LICENSE).
