@@ -19,6 +19,7 @@ export const metadata: Metadata = {
   title: "Documind: ask your documents",
   description:
     "Upload PDF, Word and text files, ask questions in plain language, and see the exact passages behind every answer.",
+  authors: [{ name: "Kanugu Rajesh", url: "https://github.com/kanugurajesh" }],
 };
 
 export default function RootLayout({
