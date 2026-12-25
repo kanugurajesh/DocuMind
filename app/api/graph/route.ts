@@ -1,8 +1,11 @@
-import { auth } from "@/lib/auth";
 import { type NextRequest, NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
 import { getUserGraphData } from "@/lib/db/neo4j";
 import { buildGraphView } from "@/lib/graph-view";
 import type { GraphApiResponse } from "@/types";
+
+// The most the page can ask for; more is slow to load and to draw
+const MAX_NODES = 500;
 
 // GET /api/graph - Get user's graph data
 export async function GET(request: NextRequest) {
@@ -26,19 +29,22 @@ export async function GET(request: NextRequest) {
       : undefined;
     const entityTypes = entityTypesParam
       ? entityTypesParam.split(",").filter(Boolean)
-      : undefined;
-    const maxNodes = Number(maxNodesParam) || undefined;
+      : [];
+    const options = {
+      entityTypes,
+      maxNodes: Math.min(
+        Math.max(Math.trunc(Number(maxNodesParam)) || MAX_NODES, 1),
+        MAX_NODES,
+      ),
+      includeChunks: searchParams.get("includeChunks") === "true",
+    };
 
     // Get graph data from Neo4j
-    const graphData = await getUserGraphData(userId, docIds);
+    const graphData = await getUserGraphData(userId, docIds, options);
 
     const response: GraphApiResponse = {
       success: true,
-      data: buildGraphView(graphData, {
-        entityTypes,
-        maxNodes,
-        includeChunks: searchParams.get("includeChunks") === "true",
-      }),
+      data: buildGraphView(graphData, options),
     };
 
     return NextResponse.json(response);
@@ -47,7 +53,7 @@ export async function GET(request: NextRequest) {
 
     const errorResponse: GraphApiResponse = {
       success: false,
-      error: error instanceof Error ? error.message : "Internal server error",
+      error: "Failed to load the graph. Please try again.",
     };
 
     return NextResponse.json(errorResponse, { status: 500 });

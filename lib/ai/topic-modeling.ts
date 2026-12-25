@@ -32,51 +32,33 @@ export async function extractTopicsFromDocuments(
   userId: string,
   maxTopics: number = 10,
 ): Promise<TopicModelingResult> {
-  try {
-    const documents = await getUserDocuments(userId);
+  const documents = await getUserDocuments(userId);
 
-    if (documents.length === 0) {
-      return { topics: [], documentTopics: [] };
-    }
-
-    const documentTexts = new Map<string, string>();
-
-    for (const doc of documents) {
-      try {
-        const chunks = await getDocumentChunks(doc.docId, userId);
-        documentTexts.set(
-          doc.docId,
-          [doc.filename, ...chunks.map((chunk) => chunk.text)].join("\n"),
-        );
-      } catch (error) {
-        console.error(
-          `Error fetching document content for ${doc.docId}:`,
-          error,
-        );
-      }
-    }
-
-    if (documentTexts.size === 0) {
-      return { topics: [], documentTopics: [] };
-    }
-
-    // The opening of a document is enough to tell what it is about, and keeps
-    // the prompt small; topics are then matched against the full text
-    const topics = await extractTopicsUsingLLM(
-      Array.from(documentTexts.values(), (text) =>
-        text.slice(0, EXCERPT_CHARS),
-      ),
-      maxTopics,
-    );
-
-    // Assign documents to topics
-    const documentTopics = await assignDocumentsToTopics(documentTexts, topics);
-
-    return { topics, documentTopics };
-  } catch (error) {
-    console.error("Error extracting topics from documents:", error);
+  if (documents.length === 0) {
     return { topics: [], documentTopics: [] };
   }
+
+  const documentTexts = new Map<string, string>();
+
+  for (const doc of documents) {
+    const chunks = await getDocumentChunks(doc.docId, userId);
+    documentTexts.set(
+      doc.docId,
+      [doc.filename, ...chunks.map((chunk) => chunk.text)].join("\n"),
+    );
+  }
+
+  // The opening of a document is enough to tell what it is about, and keeps
+  // the prompt small; topics are then matched against the full text
+  const topics = await extractTopicsUsingLLM(
+    Array.from(documentTexts.values(), (text) => text.slice(0, EXCERPT_CHARS)),
+    maxTopics,
+  );
+
+  // Assign documents to topics
+  const documentTopics = await assignDocumentsToTopics(documentTexts, topics);
+
+  return { topics, documentTopics };
 }
 
 // Extract topics using the chat model
@@ -84,8 +66,7 @@ async function extractTopicsUsingLLM(
   documentTexts: string[],
   maxTopics: number,
 ): Promise<ExtractedTopic[]> {
-  try {
-    const prompt = `
+  const prompt = `
 You are an expert topic modeling system. Analyze the following document excerpts (each starts with its filename) and identify the main topics the documents cover.
 
 Documents:
@@ -94,14 +75,14 @@ ${documentTexts.map((text, i) => `[Document ${i + 1}]\n${text}`).join("\n\n")}
 Please identify up to ${maxTopics} distinct topics that these documents cover. Return your analysis in the following JSON format:
 
 {
-  "topics": [
-    {
-      "name": "Topic Name",
-      "description": "Brief description of what this topic covers",
-      "keywords": ["keyword1", "keyword2", "keyword3"],
-      "confidence": 0.0-1.0
-    }
-  ]
+"topics": [
+  {
+    "name": "Topic Name",
+    "description": "Brief description of what this topic covers",
+    "keywords": ["keyword1", "keyword2", "keyword3"],
+    "confidence": 0.0-1.0
+  }
+]
 }
 
 Guidelines:
@@ -113,53 +94,48 @@ Guidelines:
 - Return only valid JSON, no additional text
 
 Topic examples: "Technology & Software", "Business & Finance", "Research & Academic", "Legal Documents", "Marketing & Communications", etc.
-    `;
+  `;
 
-    const response = await getChatClient().chat.completions.create({
-      model: getChatModel(),
-      messages: [
-        {
-          role: "user",
-          content: prompt,
-        },
-      ],
-      ...chatOptions(1500, 0.3),
-    });
+  const response = await getChatClient().chat.completions.create({
+    model: getChatModel(),
+    messages: [
+      {
+        role: "user",
+        content: prompt,
+      },
+    ],
+    ...chatOptions(1500, 0.3),
+  });
 
-    const content = response.choices[0]?.message?.content;
-    if (!content) {
-      throw new Error("No response from the chat model");
-    }
+  const content = response.choices[0]?.message?.content;
+  if (!content) {
+    throw new Error("No response from the chat model");
+  }
 
-    try {
-      // Clean content by removing markdown code blocks if present
-      const cleanContent = content
-        .replace(/^```json\s*/, "")
-        .replace(/\s*```$/, "")
-        .trim();
-      const result = JSON.parse(cleanContent);
+  try {
+    // Clean content by removing markdown code blocks if present
+    const cleanContent = content
+      .replace(/^```json\s*/, "")
+      .replace(/\s*```$/, "")
+      .trim();
+    const result = JSON.parse(cleanContent);
 
-      const topics: ExtractedTopic[] = (result.topics || [])
-        .map((topic: any) => ({
-          id: uuidv4(),
-          name: topic.name?.trim() || "Untitled Topic",
-          description: topic.description?.trim() || "",
-          keywords: Array.isArray(topic.keywords)
-            ? topic.keywords.slice(0, 10)
-            : [],
-          confidence: Math.max(0, Math.min(1, Number(topic.confidence) || 0.5)),
-        }))
-        .filter((topic: ExtractedTopic) => topic.name !== "Untitled Topic");
+    const topics: ExtractedTopic[] = (result.topics || [])
+      .map((topic: any) => ({
+        id: uuidv4(),
+        name: topic.name?.trim() || "Untitled Topic",
+        description: topic.description?.trim() || "",
+        keywords: Array.isArray(topic.keywords)
+          ? topic.keywords.slice(0, 10)
+          : [],
+        confidence: Math.max(0, Math.min(1, Number(topic.confidence) || 0.5)),
+      }))
+      .filter((topic: ExtractedTopic) => topic.name !== "Untitled Topic");
 
-      return topics;
-    } catch {
-      // Not the error itself: its message quotes the model's output
-      console.error("Error parsing topic extraction JSON");
-      return [];
-    }
-  } catch (error) {
-    console.error("Error extracting topics with LLM:", error);
-    return [];
+    return topics;
+  } catch {
+    // Without the cause: its message quotes the model's output
+    throw new Error("The model's topics were not valid JSON");
   }
 }
 
@@ -238,55 +214,51 @@ function calculateTopicRelevance(
 
 // Process topic modeling for a user and create graph nodes
 export async function processTopicModeling(userId: string): Promise<void> {
-  try {
-    console.log("Processing topic modeling...");
+  console.log("Processing topic modeling...");
 
-    const result = await extractTopicsFromDocuments(userId, 8);
+  const result = await extractTopicsFromDocuments(userId, 8);
 
-    if (result.topics.length === 0) {
-      console.log("No topics extracted");
-      return;
-    }
-
-    // Replace the previous topics, or every run would add duplicates
-    await deleteUserTopics(userId);
-
-    // Create topic nodes in Neo4j
-    for (const topic of result.topics) {
-      try {
-        await createTopicNode(
-          topic.id,
-          userId,
-          topic.name,
-          topic.description,
-          topic.keywords,
-          topic.confidence,
-        );
-      } catch (error) {
-        console.error(`Error creating topic node ${topic.id}:`, error);
-      }
-    }
-
-    // Create document-topic relationships
-    for (const assignment of result.documentTopics) {
-      try {
-        await createTopicDocumentRelationship(
-          assignment.topicId,
-          assignment.docId,
-          userId,
-          assignment.relevance,
-        );
-      } catch (error) {
-        console.error(`Error creating topic-document relationship:`, error);
-      }
-    }
-
-    console.log(
-      `Topic modeling completed: ${result.topics.length} topics, ${result.documentTopics.length} document-topic relationships`,
-    );
-  } catch (error) {
-    console.error("Error processing topic modeling:", error);
+  if (result.topics.length === 0) {
+    console.log("No topics extracted");
+    return;
   }
+
+  // Replace the previous topics, or every run would add duplicates
+  await deleteUserTopics(userId);
+
+  // Create topic nodes in Neo4j
+  for (const topic of result.topics) {
+    try {
+      await createTopicNode(
+        topic.id,
+        userId,
+        topic.name,
+        topic.description,
+        topic.keywords,
+        topic.confidence,
+      );
+    } catch (error) {
+      console.error(`Error creating topic node ${topic.id}:`, error);
+    }
+  }
+
+  // Create document-topic relationships
+  for (const assignment of result.documentTopics) {
+    try {
+      await createTopicDocumentRelationship(
+        assignment.topicId,
+        assignment.docId,
+        userId,
+        assignment.relevance,
+      );
+    } catch (error) {
+      console.error(`Error creating topic-document relationship:`, error);
+    }
+  }
+
+  console.log(
+    `Topic modeling completed: ${result.topics.length} topics, ${result.documentTopics.length} document-topic relationships`,
+  );
 }
 
 // Create topic clusters based on similar keywords and themes

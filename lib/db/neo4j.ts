@@ -1,4 +1,6 @@
-import neo4j, { type Driver, type Session } from "neo4j-driver";
+import neo4j, { type Driver, type Integer, type Session } from "neo4j-driver";
+import type { EntityLink } from "../ai/entity-links";
+import { type GraphViewOptions, takeTurns } from "../graph-view";
 
 let driver: Driver | null = null;
 
@@ -259,8 +261,14 @@ export async function createEntityNode(
   }
 }
 
-// Get user's graph data for visualization
-export async function getUserGraphData(userId: string, docIds?: string[]) {
+// Get the part of a user's graph that buildGraphView can choose from. A large
+// graph has far more entities and chunks than can be drawn, so they are ranked
+// in the database and only the best are loaded.
+export async function getUserGraphData(
+  userId: string,
+  docIds: string[] | undefined,
+  { entityTypes, maxNodes, includeChunks }: Required<GraphViewOptions>,
+) {
   const session = getSession();
 
   // Fetched as a handful of flat queries rather than one big chain of
@@ -290,6 +298,7 @@ export async function getUserGraphData(userId: string, docIds?: string[]) {
       MATCH (d:Document {userId: $userId})
       WHERE $docIds IS NULL OR d.docId IN $docIds
       RETURN d
+      ORDER BY d.createdAt DESC, d.docId
       `,
       { userId, docIds: docIds && docIds.length > 0 ? docIds : null },
     );
@@ -303,41 +312,118 @@ export async function getUserGraphData(userId: string, docIds?: string[]) {
       return { nodes: [], edges: [] };
     }
 
-    const chunkResult = await session.run(
+    // Each document's most connected entities. No more than maxNodes of them
+    // can be drawn, whichever documents they come from.
+    const rankedResult = await session.run(
       `
-      MATCH (d:Document {userId: $userId})-[:CONTAINS]->(c:Chunk {userId: $userId})
-      WHERE d.docId IN $docIds
-      OPTIONAL MATCH (c)-[:MENTIONS]->(e:Entity {userId: $userId})
-      RETURN d.docId AS docId, c, collect(e) AS entities
+      MATCH (d:Document {userId: $userId})-[:CONTAINS]->(c:Chunk {userId: $userId})-[:MENTIONS]->(e:Entity {userId: $userId})
+      WHERE d.docId IN $docIds AND ($entityTypes IS NULL OR e.category IN $entityTypes)
+      WITH e, collect(DISTINCT d.docId) AS docIds, count(c) AS mentions
+      WITH e.entityId AS entityId, docIds, mentions + COUNT { (e)--(:Entity) } AS connections
+      ORDER BY connections DESC, entityId
+      UNWIND docIds AS docId
+      RETURN docId, collect([entityId, connections])[..$maxNodes] AS entities
       `,
-      { userId, docIds: selectedDocIds },
+      {
+        userId,
+        docIds: selectedDocIds,
+        entityTypes: entityTypes.length > 0 ? entityTypes : null,
+        maxNodes: neo4j.int(maxNodes),
+      },
+    );
+    const rankedByDoc = new Map<string, string[]>();
+    const connections = new Map<string, number>();
+    for (const record of rankedResult.records) {
+      const entities: Array<[string, Integer]> = record.get("entities");
+      rankedByDoc.set(
+        record.get("docId"),
+        entities.map(([entityId]) => entityId),
+      );
+      for (const [entityId, count] of entities) {
+        connections.set(entityId, count.toNumber());
+      }
+    }
+    const entityIds = new Set<string>();
+    for (const id of takeTurns(
+      selectedDocIds.map((docId) => rankedByDoc.get(docId) ?? []),
+    )) {
+      if (entityIds.size >= maxNodes) break;
+      entityIds.add(id);
+    }
+
+    // One chunk stands for all of a document's mentions of an entity
+    const mentionResult = await session.run(
+      `
+      UNWIND $entityIds AS entityId
+      MATCH (e:Entity {entityId: entityId, userId: $userId})
+      MATCH (d:Document {userId: $userId})-[:CONTAINS]->(c:Chunk {userId: $userId})-[:MENTIONS]->(e)
+      WHERE d.docId IN $docIds
+      WITH e, d.docId AS docId, min([c.chunkIndex, c.chunkId])[1] AS chunkId
+      RETURN e, collect([docId, chunkId]) AS mentions
+      `,
+      { userId, docIds: selectedDocIds, entityIds: Array.from(entityIds) },
     );
 
-    const entityIds = new Set<string>();
-    for (const record of chunkResult.records) {
-      const chunk = record.get("c").properties;
-      addNode("Chunk", "chunkId", chunk);
-      addEdge({
-        type: "CONTAINS",
-        startNodeId: record.get("docId"),
-        endNodeId: chunk.chunkId,
+    const chunkIds = new Set<string>();
+    for (const record of mentionResult.records) {
+      const entity = record.get("e").properties;
+      addNode("Entity", "entityId", {
+        ...entity,
+        connections: connections.get(entity.entityId),
       });
-
-      for (const entityNode of record.get("entities")) {
-        const entity = entityNode.properties;
-        addNode("Entity", "entityId", entity);
-        entityIds.add(entity.entityId);
+      for (const [docId, chunkId] of record.get("mentions")) {
+        chunkIds.add(chunkId);
+        addEdge({ type: "CONTAINS", startNodeId: docId, endNodeId: chunkId });
         addEdge({
           type: "MENTIONS",
-          startNodeId: chunk.chunkId,
+          startNodeId: chunkId,
           endNodeId: entity.entityId,
         });
       }
     }
 
+    if (includeChunks) {
+      // Those chunks, and others to fill the space that is left
+      const chunkResult = await session.run(
+        `
+        MATCH (d:Document {userId: $userId})-[:CONTAINS]->(c:Chunk {userId: $userId})
+        WHERE d.docId IN $docIds
+        WITH d, c, c.chunkId IN $chunkIds AS needed
+        ORDER BY needed DESC, d.docId, c.chunkIndex
+        LIMIT $limit
+        OPTIONAL MATCH (c)-[:MENTIONS]->(e:Entity {userId: $userId})
+        WHERE e.entityId IN $entityIds
+        RETURN d.docId AS docId, c, collect(e.entityId) AS entityIds
+        `,
+        {
+          userId,
+          docIds: selectedDocIds,
+          chunkIds: Array.from(chunkIds),
+          entityIds: Array.from(entityIds),
+          limit: neo4j.int(chunkIds.size + maxNodes),
+        },
+      );
+      for (const record of chunkResult.records) {
+        const chunk = record.get("c").properties;
+        addNode("Chunk", "chunkId", chunk);
+        addEdge({
+          type: "CONTAINS",
+          startNodeId: record.get("docId"),
+          endNodeId: chunk.chunkId,
+        });
+        for (const entityId of record.get("entityIds")) {
+          addEdge({
+            type: "MENTIONS",
+            startNodeId: chunk.chunkId,
+            endNodeId: entityId,
+          });
+        }
+      }
+    }
+
     if (entityIds.size > 0) {
-      // WORKS_AT and LOCATED_IN are left out: they are guessed from
-      // co-occurrence alone, so showing them would state unverified facts
+      // Older graphs also have WORKS_AT and LOCATED_IN links, which were guessed
+      // from co-occurrence alone, so showing them would state unverified facts
       const entityRelResult = await session.run(
         `
         MATCH (e1:Entity {userId: $userId})-[r:COOCCURS_WITH|SIMILAR_TO|SAME_AS|PROFESSIONAL_SIMILARITY|INDUSTRY_SIMILARITY|GEOGRAPHIC_CONTAINMENT]->(e2:Entity {userId: $userId})
@@ -526,14 +612,14 @@ export async function createEntityCooccurrenceRelationship(
           r.updatedAt = datetime()
       RETURN r
       `,
-      {
-        sourceEntityId,
-        targetEntityId,
-        userId,
-        confidence,
-        cooccurrenceCount,
-        context,
-      },
+        {
+          sourceEntityId,
+          targetEntityId,
+          userId,
+          confidence,
+          cooccurrenceCount,
+          context,
+        },
       ),
     );
 
@@ -577,65 +663,35 @@ export async function createEntityRelationship(
   }
 }
 
-// Create semantic similarity relationship between entities
-export async function createEntitySimilarityRelationship(
-  sourceEntityId: string,
-  targetEntityId: string,
-  userId: string,
-  similarityScore: number,
-  relationshipType: string = "SIMILAR_TO",
-) {
+// Save links between entities with similar names, many at a time. A link that
+// exists already, in either direction, is updated.
+export async function createEntityLinks(links: EntityLink[], userId: string) {
   const session = getSession();
 
   try {
-    const result = await session.run(
-      `
-      MATCH (e1:Entity {entityId: $sourceEntityId, userId: $userId})
-      MATCH (e2:Entity {entityId: $targetEntityId, userId: $userId})
-      WHERE e1 <> e2
-      MERGE (e1)-[r:${relationshipType}]-(e2)
-      SET r.similarity = $similarityScore,
-          r.updatedAt = datetime()
-      RETURN r
-      `,
-      { sourceEntityId, targetEntityId, userId, similarityScore },
-    );
-
-    return result.records[0]?.get("r");
+    for (const type of new Set(links.map((link) => link.type))) {
+      const ofType = links.filter((link) => link.type === type);
+      // SAME_AS points from the newer entity to the one that was there first
+      const [end, score] =
+        type === "SAME_AS" ? ["->", "confidence"] : ["-", "similarity"];
+      for (let i = 0; i < ofType.length; i += 1000) {
+        const batch = ofType.slice(i, i + 1000);
+        await session.executeWrite((tx) =>
+          tx.run(
+            `
+            UNWIND $batch AS link
+            MATCH (e1:Entity {entityId: link.sourceId, userId: $userId})
+            MATCH (e2:Entity {entityId: link.targetId, userId: $userId})
+            MERGE (e1)-[r:${type}]${end}(e2)
+            SET r.${score} = link.similarity, r.updatedAt = datetime()
+            `,
+            { batch, userId },
+          ),
+        );
+      }
+    }
   } catch (error) {
-    console.error("Error creating entity similarity relationship:", error);
-    throw error;
-  } finally {
-    await session.close();
-  }
-}
-
-// Create cross-document entity resolution relationship
-export async function createEntityResolutionRelationship(
-  primaryEntityId: string,
-  duplicateEntityId: string,
-  userId: string,
-  confidence: number,
-) {
-  const session = getSession();
-
-  try {
-    const result = await session.run(
-      `
-      MATCH (e1:Entity {entityId: $primaryEntityId, userId: $userId})
-      MATCH (e2:Entity {entityId: $duplicateEntityId, userId: $userId})
-      WHERE e1 <> e2
-      MERGE (e2)-[r:SAME_AS]->(e1)
-      SET r.confidence = $confidence,
-          r.createdAt = datetime()
-      RETURN r
-      `,
-      { primaryEntityId, duplicateEntityId, userId, confidence },
-    );
-
-    return result.records[0]?.get("r");
-  } catch (error) {
-    console.error("Error creating entity resolution relationship:", error);
+    console.error("Error saving entity links:", error);
     throw error;
   } finally {
     await session.close();
@@ -819,39 +875,6 @@ export async function deleteUserTopics(userId: string) {
   }
 }
 
-// Get entities that co-occur with a specific entity
-export async function getEntityCooccurrences(
-  entityId: string,
-  userId: string,
-  limit: number = 10,
-) {
-  const session = getSession();
-
-  try {
-    const result = await session.run(
-      `
-      MATCH (e:Entity {entityId: $entityId, userId: $userId})-[r:COOCCURS_WITH]-(related:Entity {userId: $userId})
-      RETURN related, r.confidence as confidence, r.count as count
-      ORDER BY r.count DESC, r.confidence DESC
-      LIMIT $limit
-      `,
-      // The driver sends plain JS numbers as floats, which LIMIT rejects
-      { entityId, userId, limit: neo4j.int(limit) },
-    );
-
-    return result.records.map((record) => ({
-      entity: record.get("related").properties,
-      confidence: record.get("confidence"),
-      count: record.get("count"),
-    }));
-  } catch (error) {
-    console.error("Error getting entity co-occurrences:", error);
-    throw error;
-  } finally {
-    await session.close();
-  }
-}
-
 // Close driver connection
 export async function closeNeo4jConnection() {
   if (driver) {
@@ -869,15 +892,13 @@ export default {
   createEntityNode,
   createEntityRelationship,
   createEntityCooccurrenceRelationship,
-  createEntitySimilarityRelationship,
-  createEntityResolutionRelationship,
+  createEntityLinks,
   createDocumentSimilarityRelationship,
   createTopicNode,
   createTopicDocumentRelationship,
   deleteUserTopics,
   getUserEntities,
   getUserDocuments,
-  getEntityCooccurrences,
   getUserGraphData,
   deleteDocumentGraph,
   closeNeo4jConnection,

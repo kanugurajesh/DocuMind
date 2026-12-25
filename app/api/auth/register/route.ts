@@ -55,9 +55,8 @@ export async function POST(request: NextRequest) {
     if (limited) return limited;
 
     const usersCollection = await getUsersCollection();
-    // Idempotent — cheap no-op once the index already exists. ensureIndexes()
-    // in lib/db/init.ts isn't wired up to run automatically, so this is the
-    // only place this index is guaranteed to get created.
+    // Two accounts must never share an email, even if `npm run db:init` was
+    // not run. Does nothing once the index exists.
     await usersCollection.createIndex({ email: 1 }, { unique: true });
 
     const passwordHash = await bcrypt.hash(password, 10);

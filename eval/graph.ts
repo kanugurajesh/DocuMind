@@ -4,11 +4,11 @@
 import type { EntityFacts } from "../lib/ai/agent";
 import { getChatModel } from "../lib/ai/client";
 import {
-  containsName,
   type EntityExtractionResult,
   entityIdFor,
   requestEntities,
 } from "../lib/ai/entities";
+import { containsName } from "../lib/ai/entity-links";
 import { groupChunks } from "../lib/ai/processing";
 import {
   Cache,

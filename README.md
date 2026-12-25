@@ -185,7 +185,7 @@ sequenceDiagram
 | **Entity extraction** | Every upload | The LLM returns names with a type and confidence, plus relationships the text states. Each name is one node per user, shared by every document that mentions it |
 | **Co-occurrence** | Every upload | Links names found in the same passage, weighted by confidence and how close together they appear |
 | **Entity matching** | Every upload | Compares new names with existing ones by word overlap: `SAME_AS` above 0.8, `SIMILAR_TO` from 0.6 |
-| **Clustering** | On demand | Groups related names, such as "Woodward" and "Ralph Woodward" |
+| **Clustering** | On demand | Links related names, such as "Woodward" and "Ralph Woodward", with at most 20 links of each kind per name |
 | **Document similarity** | On demand | Links documents whose average embeddings have a cosine similarity above 0.7 |
 | **Topics** | On demand | The LLM names topics across the collection, then documents are assigned to them |
 
@@ -210,19 +210,20 @@ Chat and embeddings can use different providers. Storage, databases and login wo
 | Agent instead of one large search | Similar accuracy, but about half the tokens on simple questions | About twice the tokens on multi-step ones, and more variable response times |
 | No graph in chat | It added nothing measurable | The graph has to earn its place through exploration |
 | Agent loop written by hand | About 200 lines with no database imports, so the app and the evaluation run the same code | No framework features such as tracing |
-| Processing inside the web app | Nothing extra to deploy | A restart interrupts it (see [limitations](#limitations)) |
+| Processing inside the web app, as durable workflows | Nothing extra to deploy, and it carries on after a restart | Heavy uploads share the server with page requests |
 
 ## Security
 
 - Every document, search, chat and graph route checks the session on the server, and searches, files and graph data are filtered by user.
 - Local login uses Auth.js with bcrypt-hashed passwords. Clerk is available as the cloud option.
 - Sign-in, chat, search, uploads and the graph tools are rate limited, and each user has a cap on documents, storage and daily questions.
-- Uploads are limited by type and size (4.5 MB by default), and file names are cleaned before storage.
+- Uploads are limited by type and size (4.5 MB by default). The type is checked against the file's contents, Word files that unpack to more than 10 MB are refused, and file names are cleaned before storage.
+- A Content-Security-Policy limits pages to this app and, with Clerk, its login service. Other sites can't embed the app.
+- Automated tests check, against real databases, that one user can't read, search, download or delete another's documents.
 - Images in model answers are not rendered, so a malicious document can't make the browser call another site.
 
 ## Limitations
 
-- **Processing isn't a job queue.** If the server restarts partway through, that document stays in "processing" and has to be deleted and uploaded again.
 - **Chat has no memory.** Each question is answered on its own, and conversations aren't saved.
 - **Answers vary between runs.** The same multi-step question can succeed once and fail the next time.
 - **The agent may guess more.** It declined 37% of the unanswerable test questions, against 50% for one search, though that is only 10 questions.
@@ -232,7 +233,7 @@ Chat and embeddings can use different providers. Storage, databases and login wo
 ## Development
 
 ```bash
-npm test            # unit tests
+npm test            # needs the databases running for the tests that keep users apart
 npm run lint        # Biome
 npm run build       # production build
 npm run eval -- retrieval --embed=ollama --split=test

@@ -1,6 +1,6 @@
-import { auth } from "@/lib/auth";
 import { type NextRequest, NextResponse } from "next/server";
 import { processDocumentSimilarity } from "@/lib/ai/document-similarity";
+import { auth } from "@/lib/auth";
 import { limitRequests } from "@/lib/limits";
 
 // POST /api/graph/similarity - Trigger document similarity analysis
@@ -29,7 +29,7 @@ export async function POST(_request: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        error: error instanceof Error ? error.message : "Internal server error",
+        error: "Failed to compare documents. Please try again.",
       },
       { status: 500 },
     );

@@ -1,6 +1,6 @@
-import { auth } from "@/lib/auth";
 import { type NextRequest, NextResponse } from "next/server";
 import { processEntityClustering } from "@/lib/ai/entities";
+import { auth } from "@/lib/auth";
 import { limitRequests } from "@/lib/limits";
 
 // POST /api/graph/cluster - Trigger entity clustering for user
@@ -29,7 +29,7 @@ export async function POST(_request: NextRequest) {
     return NextResponse.json(
       {
         success: false,
-        error: error instanceof Error ? error.message : "Internal server error",
+        error: "Failed to cluster entities. Please try again.",
       },
       { status: 500 },
     );

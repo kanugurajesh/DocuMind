@@ -36,77 +36,66 @@ function cosineSimilarity(vectorA: number[], vectorB: number[]): number {
 
 // Process document similarity analysis for a user
 export async function processDocumentSimilarity(userId: string): Promise<void> {
-  try {
-    console.log("Processing document similarity analysis...");
+  console.log("Processing document similarity analysis...");
 
-    // Get all user documents
-    const documents = await getUserDocuments(userId);
+  // Get all user documents
+  const documents = await getUserDocuments(userId);
 
-    if (documents.length < 2) {
-      console.log("Not enough documents for similarity analysis");
-      return;
+  if (documents.length < 2) {
+    console.log("Not enough documents for similarity analysis");
+    return;
+  }
+
+  // Calculate document embeddings by averaging chunk embeddings
+  const documentEmbeddings = new Map<string, number[]>();
+
+  for (const doc of documents) {
+    const embedding = await getDocumentEmbedding(doc.docId, userId);
+    if (embedding) {
+      documentEmbeddings.set(doc.docId, embedding);
     }
+  }
 
-    // Calculate document embeddings by averaging chunk embeddings
-    const documentEmbeddings = new Map<string, number[]>();
+  // Calculate similarities between all document pairs
+  const processedPairs = new Set<string>();
 
-    for (const doc of documents) {
+  for (const [docId1, embedding1] of documentEmbeddings) {
+    for (const [docId2, embedding2] of documentEmbeddings) {
+      if (docId1 === docId2) continue;
+
+      // Create a unique pair identifier to avoid duplicate processing
+      const pairId = [docId1, docId2].sort().join("-");
+      if (processedPairs.has(pairId)) continue;
+      processedPairs.add(pairId);
+
       try {
-        const embedding = await getDocumentEmbedding(doc.docId, userId);
-        if (embedding) {
-          documentEmbeddings.set(doc.docId, embedding);
+        const similarity = cosineSimilarity(embedding1, embedding2);
+
+        // Only create relationships for significantly similar documents
+        if (similarity > MIN_SIMILARITY) {
+          await createDocumentSimilarityRelationship(
+            docId1,
+            docId2,
+            userId,
+            similarity,
+          );
+
+          console.log(
+            `Created similarity relationship between ${docId1} and ${docId2}: ${similarity.toFixed(3)}`,
+          );
         }
       } catch (error) {
         console.error(
-          `Error getting embedding for document ${doc.docId}:`,
+          `Error calculating similarity between ${docId1} and ${docId2}:`,
           error,
         );
       }
     }
-
-    // Calculate similarities between all document pairs
-    const processedPairs = new Set<string>();
-
-    for (const [docId1, embedding1] of documentEmbeddings) {
-      for (const [docId2, embedding2] of documentEmbeddings) {
-        if (docId1 === docId2) continue;
-
-        // Create a unique pair identifier to avoid duplicate processing
-        const pairId = [docId1, docId2].sort().join("-");
-        if (processedPairs.has(pairId)) continue;
-        processedPairs.add(pairId);
-
-        try {
-          const similarity = cosineSimilarity(embedding1, embedding2);
-
-          // Only create relationships for significantly similar documents
-          if (similarity > MIN_SIMILARITY) {
-            await createDocumentSimilarityRelationship(
-              docId1,
-              docId2,
-              userId,
-              similarity,
-            );
-
-            console.log(
-              `Created similarity relationship between ${docId1} and ${docId2}: ${similarity.toFixed(3)}`,
-            );
-          }
-        } catch (error) {
-          console.error(
-            `Error calculating similarity between ${docId1} and ${docId2}:`,
-            error,
-          );
-        }
-      }
-    }
-
-    console.log(
-      `Document similarity analysis completed for ${documents.length} documents`,
-    );
-  } catch (error) {
-    console.error("Error processing document similarity:", error);
   }
+
+  console.log(
+    `Document similarity analysis completed for ${documents.length} documents`,
+  );
 }
 
 // Get document embedding by averaging its stored chunk vectors
