@@ -3,13 +3,16 @@
 import axios from "axios";
 import { Upload } from "lucide-react";
 import { useCallback, useState } from "react";
-import { useDropzone } from "react-dropzone";
+import { type FileRejection, useDropzone } from "react-dropzone";
+import { Button } from "@/components/ui/button";
 import { showToast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
 import type { Document, DocumentUploadProps } from "@/types";
 
 export function DocumentUpload({
   onUploadComplete,
   onUploadError,
+  quiet = false,
   maxSizeKB = 4608, // 4.5MB, the most Vercel accepts
   acceptedTypes = [
     "application/pdf",
@@ -79,7 +82,7 @@ export function DocumentUpload({
               processingStatus: "pending",
             };
 
-            showToast.success(`"${file.name}" uploaded successfully!`);
+            showToast.success(`Added "${file.name}"`);
             onUploadComplete(document as Document);
           } else {
             const errorMsg = response.data.error || "Upload failed";
@@ -115,9 +118,19 @@ export function DocumentUpload({
     [acceptedTypes, maxSizeKB, onUploadComplete, onUploadError],
   );
 
-  const { getRootProps, getInputProps, isDragActive, isDragReject } =
+  const onDropRejected = (rejections: FileRejection[]) => {
+    const names = rejections.map(({ file }) => `"${file.name}"`).join(", ");
+    showToast.error(
+      `Can't read ${names}. Use PDF, Word (.docx) or text files.`,
+    );
+  };
+
+  const { getRootProps, getInputProps, isDragActive, isDragReject, open } =
     useDropzone({
       onDrop,
+      onDropRejected,
+      noClick: true, // the button opens the file picker
+      noKeyboard: true,
       accept: acceptedTypes.reduce(
         (acc, type) => {
           acc[type] = [];
@@ -130,75 +143,67 @@ export function DocumentUpload({
 
   const progressFiles = Object.keys(uploadProgress);
 
+  // react-dropzone keeps isDragReject after the drop
+  const rejecting = isDragActive && isDragReject;
+
   return (
-    <div className="w-full">
-      <div
-        {...getRootProps()}
-        className={`
-          border-2 border-dashed rounded-sm p-8 text-center transition-colors cursor-pointer
-          ${
-            isDragActive && !isDragReject
-              ? "border-ledger bg-ledger-tint"
-              : isDragReject
-                ? "border-destructive bg-stamp-tint"
-                : "border-border hover:border-ledger"
-          }
-          ${uploading ? "cursor-not-allowed opacity-50" : ""}
-        `}
-      >
-        <input {...getInputProps()} />
+    <div
+      {...getRootProps()}
+      className={cn(
+        "rounded-lg border-2 border-dashed p-5 transition-[background-color,border-color] duration-150 sm:px-6",
+        rejecting
+          ? "border-destructive bg-destructive-tint"
+          : isDragActive
+            ? "border-primary bg-white"
+            : "border-input",
+      )}
+    >
+      <input {...getInputProps()} aria-label="Files to upload" />
 
-        <div className="space-y-4">
-          {/* Upload Icon */}
-          <div className="mx-auto h-14 w-14 rounded-sm border border-border bg-background flex items-center justify-center">
-            <Upload className="h-6 w-6 text-muted-foreground" />
-          </div>
-
-          {/* Upload Text */}
-          <div>
-            <p className="font-display text-lg font-medium text-foreground">
-              {isDragActive
-                ? isDragReject
-                  ? "Unsupported file type"
-                  : "Drop files here"
-                : "Upload your documents"}
-            </p>
-            <p className="text-sm text-muted-foreground">
-              {uploading
-                ? "Filing in progress…"
-                : "Drag and drop, or click to browse"}
-            </p>
-          </div>
-
-          {/* File Type Info */}
-          <div className="catalog-number">
-            <p>Supported formats: PDF, DOCX, TXT</p>
-            <p>Maximum file size: {maxSizeKB / 1024}MB</p>
-          </div>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <p className="text-lg font-bold">
+            {rejecting
+              ? "That file type can't be read"
+              : isDragActive
+                ? "Let go to add them"
+                : "Drop files here"}
+          </p>
+          <p className="text-muted-foreground">
+            PDF, Word (.docx) or text, up to {maxSizeKB / 1024} MB each
+          </p>
         </div>
+        <Button
+          variant={quiet ? "outline" : "default"}
+          onClick={open}
+          disabled={uploading}
+        >
+          <Upload />
+          {uploading ? "Uploading…" : "Choose files"}
+        </Button>
       </div>
 
-      {/* Upload Progress */}
       {progressFiles.length > 0 && (
-        <div className="mt-4 space-y-2">
-          <p className="text-sm font-medium text-foreground">
-            Uploading files…
-          </p>
+        <ul className="mt-4 space-y-3">
           {progressFiles.map((filename) => (
-            <div key={filename} className="space-y-1">
-              <div className="flex justify-between text-sm text-muted-foreground">
-                <span className="truncate">{filename}</span>
-                <span>{uploadProgress[filename]}%</span>
+            <li key={filename} className="enter">
+              <div className="mb-1 flex justify-between gap-4">
+                <span className="truncate font-medium">{filename}</span>
+                <span className="tabular-nums text-muted-foreground">
+                  {uploadProgress[filename]}%
+                </span>
               </div>
-              <div className="w-full bg-muted h-1.5">
+              <div className="h-2 overflow-hidden rounded-sm bg-secondary">
                 <div
-                  className="bg-ledger h-1.5 transition-all duration-300"
-                  style={{ width: `${uploadProgress[filename]}%` }}
+                  className="h-full origin-left bg-marker-1 transition-transform duration-300 ease-out"
+                  style={{
+                    transform: `scaleX(${uploadProgress[filename] / 100})`,
+                  }}
                 />
               </div>
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );

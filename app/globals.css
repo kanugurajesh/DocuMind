@@ -1,325 +1,340 @@
 @import "tailwindcss";
 
 /*
-  DESIGN SYSTEM — "Archive & Index"
-  DocuMind treats every upload like an accession into a library catalog:
-  paper surfaces, ledger rules, typed labels, and a rubber-stamp accent
-  for the moments that matter (status, calls to action). Committed to a
-  single paper-toned look — no dark mode, the way paper doesn't have one.
+  Documind's look: a marked-up page. White pages on a cool desk, blue-black ink,
+  ballpoint blue for actions, and highlighters.
+
+  - A highlighter colour always stands for something: a source, or a kind of
+    node in the graph. It is never decoration.
+  - Serif (font-serif) is only for text quoted from the user's documents.
 */
 
-@theme {
-  --font-sans: var(--font-body);
-  --font-display: var(--font-display);
-  --font-mono: var(--font-mono);
-  --radius: 0.2rem;
-
-  /* Paper & ink */
-  --color-background: #f5f2ea;
-  --color-foreground: #221f19;
-  --color-card: #fdfcf8;
-  --color-card-foreground: #221f19;
-  --color-popover: #fdfcf8;
-  --color-popover-foreground: #221f19;
-
-  /* Ink is the primary action color — a pressed stamp, not a SaaS-blue button */
-  --color-primary: #221f19;
-  --color-primary-foreground: #f5f2ea;
-
-  /* Sage ledger tint for secondary surfaces */
-  --color-secondary: #e6e8dc;
-  --color-secondary-foreground: #2c3626;
-
-  --color-muted: #eae6d9;
-  --color-muted-foreground: #5c5646;
-
-  /* Manila folder tan for hover/accent surfaces */
-  --color-accent: #ecdfb8;
-  --color-accent-foreground: #6b4a12;
-
-  /* Rubber-stamp red — the one signature accent, used sparingly */
-  --color-destructive: #a8402c;
-  --color-destructive-foreground: #f5f2ea;
-
-  --color-border: #d9d2bd;
-  --color-input: #d9d2bd;
-  --color-ring: #221f19;
-
-  /* Named brand tokens for bespoke archive components */
-  --color-stamp: #a8402c;
-  --color-stamp-tint: #f1ded6;
-  --color-ledger: #6f8c68;
-  --color-ledger-tint: #e6e8dc;
-  --color-manila: #a97a1f;
-  --color-manila-tint: #ecdfb8;
-
-  /* Status */
-  --color-success: #4b6b3f;
-  --color-success-foreground: #f5f2ea;
-  --color-warning: #a97a1f;
-  --color-warning-foreground: #f5f2ea;
-  --color-processing: #4c5f8a;
-  --color-processing-foreground: #f5f2ea;
+@theme inline {
+  --font-sans: var(--font-ui), system-ui, sans-serif;
+  --font-serif: var(--font-document), Georgia, serif;
 }
 
-:root {
-  --background: #f5f2ea;
-  --foreground: #221f19;
+/* static: some of these are only named from TypeScript */
+@theme static {
+  --color-background: #e9edf3; /* the desk */
+  --color-foreground: #141c33; /* ink */
+  --color-card: #ffffff; /* a page */
+  --color-card-foreground: #141c33;
+  --color-popover: #ffffff;
+  --color-popover-foreground: #141c33;
+
+  --color-primary: #1d3fbb; /* ballpoint */
+  --color-primary-foreground: #ffffff;
+  --color-primary-dark: #15308f;
+
+  --color-secondary: #dce3ed;
+  --color-secondary-foreground: #141c33;
+  --color-muted: #f3f5f9;
+  --color-muted-foreground: #505b75;
+  --color-accent: #e9edf3;
+  --color-accent-foreground: #141c33;
+
+  --color-destructive: #b3261e;
+  --color-destructive-foreground: #ffffff;
+  --color-destructive-tint: #fdeceb;
+
+  --color-border: #d2d9e5;
+  --color-input: #aab5c8;
+  --color-ring: #1d3fbb;
+
+  --color-marker-1: #ffe14d;
+  --color-marker-2: #ffb0cf;
+  --color-marker-3: #9fe3f5;
+  --color-marker-4: #a9eaa6;
+  --color-marker-5: #ffc587;
+
+  --radius-page: 3px;
+  --shadow-page:
+    0 1px 1px rgb(20 28 51 / 0.07), 0 8px 20px -12px rgb(20 28 51 / 0.28);
+  --shadow-lifted:
+    0 2px 4px rgb(20 28 51 / 0.08), 0 24px 48px -20px rgb(20 28 51 / 0.42);
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-body), Arial, Helvetica, sans-serif;
-}
-
-h1, h2, h3, h4,
-.font-display {
-  font-family: var(--font-display), Georgia, serif;
-  letter-spacing: -0.01em;
-}
-
-.font-catalog {
-  font-family: var(--font-mono), monospace;
-  letter-spacing: 0.06em;
-}
-
-/* ---------------------------------------------------------------- */
-/* Index / catalog card — the base card surface throughout the app  */
-/* ---------------------------------------------------------------- */
-.card-enhanced {
-  background: var(--color-card);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  transition:
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
-  box-shadow: 0 1px 0 0 rgba(34, 31, 25, 0.04);
-}
-
-.card-enhanced:hover {
-  border-color: #b9b096;
-  box-shadow: 2px 2px 0 0 var(--color-border);
-}
-
-/* A card styled like a physical library index card: ruled line under
-   the header and a punched hole at the top edge. */
-.card-index {
-  position: relative;
-  background: var(--color-card);
-  border: 1px solid var(--color-border);
-  border-top: 3px solid var(--color-ledger);
-  border-radius: var(--radius);
-}
-
-/* Ledger rule — a thematic horizontal divider */
-.rule-ledger {
-  border: none;
-  border-top: 1px solid var(--color-ledger);
-  opacity: 0.55;
-}
-
-/* Catalog accession-number label */
-.catalog-number {
-  font-family: var(--font-mono), monospace;
-  font-size: 0.75rem;
-  letter-spacing: 0.08em;
-  color: var(--color-muted-foreground);
-}
-
-/* Rubber-stamp treatment for emphasis: statuses, the hero CTA */
-.stamp {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  font-family: var(--font-mono), monospace;
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  border: 1.5px solid currentColor;
-  border-radius: 3px;
-  padding: 0.2rem 0.55rem;
-  transform: rotate(-1.5deg);
-}
-
-/* Status Badge Treatments — flat, ink-bordered, not glossy gradients */
-.badge-success {
-  background: var(--color-ledger-tint);
-  color: var(--color-success);
-  border: 1px solid currentColor;
-}
-
-.badge-warning {
-  background: var(--color-manila-tint);
-  color: var(--color-warning);
-  border: 1px solid currentColor;
-}
-
-.badge-processing {
-  background: #dfe4f0;
-  color: var(--color-processing);
-  border: 1px solid currentColor;
-}
-
-.badge-failed {
-  background: var(--color-stamp-tint);
-  color: var(--color-stamp);
-  border: 1px solid currentColor;
-}
-
-/* Icon Color Classes — remapped to the archive palette */
-.icon-blue { color: var(--color-processing); }
-.icon-green { color: var(--color-ledger); }
-.icon-purple { color: var(--color-manila); }
-.icon-orange { color: var(--color-manila); }
-.icon-indigo { color: var(--color-processing); }
-.icon-pink { color: var(--color-stamp); }
-
-/* Text Enhancement */
-.text-enhanced {
-  color: var(--color-foreground);
-  font-weight: 600;
-}
-
-.text-muted-enhanced {
-  color: var(--color-muted-foreground);
-  font-weight: 500;
-}
-
-/* Custom Scrollbar Styles */
-.custom-scrollbar {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-border) var(--color-background);
-}
-
-.custom-scrollbar::-webkit-scrollbar {
-  width: 8px;
-}
-
-.custom-scrollbar::-webkit-scrollbar-track {
-  background: var(--color-background);
-}
-
-.custom-scrollbar::-webkit-scrollbar-thumb {
-  background: var(--color-border);
-  border-radius: 4px;
-}
-
-.custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: #b9b096;
-}
-
-/* Animation Keyframes — kept purposeful and few */
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
+@layer base {
+  body {
+    background: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-ui), system-ui, sans-serif;
   }
-  to {
+
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--color-marker-1);
+    color: var(--color-foreground);
+  }
+}
+
+@layer components {
+  .page {
+    background: var(--color-card);
+    border-radius: var(--radius-page);
+    box-shadow: var(--shadow-page);
+  }
+
+  /* Text gone over with a highlighter. Inline, so that the sweep follows the
+     lines like a hand does. */
+  .mark {
+    background:
+      linear-gradient(var(--marker), var(--marker)) no-repeat 0 60% / 100% 92%;
+    color: var(--color-foreground);
+    border-radius: 2px;
+    padding-block: 0.06em;
+  }
+
+  .mark-sweep {
+    animation: mark-sweep 700ms var(--ease-in-out) var(--delay, 0ms) backwards;
+  }
+
+  /* The number that joins a statement to its source */
+  .cite {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.5em;
+    height: 1.5em;
+    margin-inline: 0.1em;
+    padding-inline: 0.35em;
+    border-radius: 4px;
+    background: var(--marker, var(--color-secondary));
+    color: var(--color-foreground);
+    font-family: var(--font-ui), system-ui, sans-serif;
+    font-size: 0.78em;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    vertical-align: 0.08em;
+    transition:
+      box-shadow 150ms ease,
+      transform 160ms var(--ease-out);
+  }
+
+  .cite[aria-pressed="true"] {
+    box-shadow: 0 0 0 2px var(--color-foreground);
+  }
+
+  button.cite:not(:disabled):active {
+    transform: scale(0.94);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    button.cite:not(:disabled):hover {
+      box-shadow: 0 0 0 2px var(--color-foreground);
+    }
+  }
+
+  /* Lines of a page being read, in place of a spinner */
+  .reading-line {
+    display: block;
+    height: 4px;
+    border-radius: 1px;
+    background:
+      linear-gradient(var(--color-marker-1), var(--color-marker-1)) no-repeat 0
+      0 / 0% 100% var(--color-secondary);
+    animation: reading 1500ms var(--ease-in-out) infinite;
+  }
+
+  .enter {
+    animation: enter 320ms var(--ease-out) var(--delay, 0ms) backwards;
+  }
+
+  .put-down {
+    animation: put-down 700ms var(--ease-out) var(--delay, 0ms) backwards;
+  }
+
+  .field {
+    width: 100%;
+    border: 1px solid var(--color-input);
+    border-radius: 8px;
+    background: var(--color-card);
+    padding: 0.625rem 0.75rem;
+    font-size: 1rem;
+    line-height: 1.4;
+    transition: border-color 150ms ease;
+  }
+
+  .field:focus-visible {
+    border-color: var(--color-ring);
+    outline-offset: 0;
+  }
+
+  .field::placeholder {
+    color: var(--color-muted-foreground);
     opacity: 1;
-    transform: translateY(0);
+  }
+
+  .link {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    transition: text-decoration-thickness 150ms ease;
+  }
+
+  .link:hover {
+    text-decoration-thickness: 2px;
+  }
+
+  /* Dialogs and menus. Leaving is quicker than arriving. */
+  .overlay[data-state="open"] {
+    animation: fade 200ms ease;
+  }
+  .overlay[data-state="closed"] {
+    animation: fade-out 140ms ease forwards;
+  }
+  .dialog[data-state="open"] {
+    animation: pop 240ms var(--ease-out);
+  }
+  .dialog[data-state="closed"] {
+    animation: pop-out 140ms ease forwards;
+  }
+  .menu {
+    transform-origin: var(--radix-dropdown-menu-content-transform-origin);
+  }
+  .menu[data-state="open"] {
+    animation: pop 160ms var(--ease-out);
+  }
+  .menu[data-state="closed"] {
+    animation: pop-out 100ms ease forwards;
+  }
+
+  .thread {
+    fill: none;
+    stroke-width: 3;
+    stroke-linecap: round;
+    animation: draw 600ms var(--ease-in-out) var(--delay, 0ms) backwards;
   }
 }
 
-@keyframes slideInLeft {
+@keyframes mark-sweep {
   from {
-    opacity: 0;
-    transform: translateX(-16px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
+    background-size: 0% 92%;
   }
 }
 
-@keyframes slideInRight {
-  from {
-    opacity: 0;
-    transform: translateX(16px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@keyframes scaleIn {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
-/* The one signature motion: a stamp landing on paper */
-@keyframes stampIn {
+@keyframes reading {
   0% {
-    opacity: 0;
-    transform: scale(1.4) rotate(-8deg);
+    background-size: 0% 100%;
+    background-position: 0 0;
   }
-  60% {
-    opacity: 1;
-    transform: scale(0.94) rotate(-1.5deg);
+  45%,
+  55% {
+    background-size: 100% 100%;
+    background-position: 0 0;
+  }
+  56% {
+    background-size: 100% 100%;
+    background-position: 100% 0;
   }
   100% {
+    background-size: 0% 100%;
+    background-position: 100% 0;
+  }
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* "scale" rather than "transform", which centers the dialog */
+@keyframes pop {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes pop-out {
+  to {
+    opacity: 0;
+    scale: 0.98;
+  }
+}
+
+/* The dash is only there while drawing: browsers sometimes fail to paint the
+   last frame of a line that stays dashed */
+@keyframes draw {
+  from {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  10% {
     opacity: 1;
-    transform: scale(1) rotate(-1.5deg);
+  }
+  to {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 0;
   }
 }
 
-.animate-fadeIn {
-  animation: fadeIn 0.4s ease-out;
+/* Pages put down on the desk */
+@keyframes put-down {
+  from {
+    opacity: 0;
+    transform: translateY(28px) rotate(0deg);
+  }
 }
 
-.animate-slideInLeft {
-  animation: slideInLeft 0.4s ease-out;
-}
-
-.animate-slideInRight {
-  animation: slideInRight 0.4s ease-out;
-}
-
-.animate-scaleIn {
-  animation: scaleIn 0.25s ease-out;
-}
-
-.animate-stampIn {
-  animation: stampIn 0.35s cubic-bezier(0.2, 0.8, 0.3, 1);
-}
-
+/* Fewer and gentler: things still fade, but nothing moves */
 @media (prefers-reduced-motion: reduce) {
-  .animate-fadeIn,
-  .animate-slideInLeft,
-  .animate-slideInRight,
-  .animate-scaleIn,
-  .animate-stampIn,
-  .card-enhanced {
-    animation: none !important;
-    transition: none !important;
+  .mark-sweep,
+  .thread,
+  .enter,
+  .put-down {
+    animation: fade 200ms ease backwards !important;
   }
-}
-
-/* Hover Effects */
-.hover-lift {
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
-}
-
-.hover-lift:hover {
-  transform: translateY(-1px);
-  box-shadow: 2px 2px 0 0 var(--color-border);
-}
-
-/* Focus Ring Enhancement */
-.focus-ring-enhanced {
-  transition: outline-color 0.15s ease;
-  outline: 2px solid transparent;
-  outline-offset: 2px;
-}
-
-.focus-ring-enhanced:focus-visible {
-  outline-color: var(--color-ring);
+  .dialog[data-state="open"],
+  .menu[data-state="open"] {
+    animation-name: fade;
+  }
+  .dialog[data-state="closed"],
+  .menu[data-state="closed"] {
+    animation-name: fade-out;
+  }
+  .reading-line {
+    animation: none;
+    background-size: 50% 100%;
+  }
+  button:active,
+  a:active {
+    transform: none !important;
+  }
 }

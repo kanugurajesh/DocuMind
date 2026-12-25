@@ -1,6 +1,5 @@
 "use client";
 
-import { FlaskConical, Loader2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { addSampleDocuments, UploadLimitError } from "@/lib/sample-documents";
@@ -34,7 +33,6 @@ export function SampleDocumentsButton({ onDone }: SampleDocumentsButtonProps) {
 
   return (
     <Button variant="outline" onClick={handleClick} disabled={adding}>
-      {adding ? <Loader2 className="animate-spin" /> : <FlaskConical />}
       {adding ? "Adding samples…" : "Try with sample documents"}
     </Button>
   );
