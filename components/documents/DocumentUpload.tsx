@@ -160,8 +160,31 @@ export function DocumentUpload({
     >
       <input {...getInputProps()} aria-label="Files to upload" />
 
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
+        <svg
+          viewBox="0 0 64 56"
+          fill="none"
+          strokeWidth="1.75"
+          strokeLinejoin="round"
+          aria-hidden="true"
+          data-open={isDragActive && !rejecting}
+          className="fan h-14 w-16 shrink-0 overflow-visible"
+        >
+          {[0, 1, 2].map((page) => (
+            <g key={page}>
+              <path
+                d="M16 8h22l10 10v32H16Z"
+                className="fill-white stroke-foreground"
+              />
+              <path
+                d="M23 27h18M23 34h18M23 41h11"
+                className="stroke-input"
+                strokeWidth="2.5"
+              />
+            </g>
+          ))}
+        </svg>
+        <div className="flex-1 basis-56">
           <p className="text-lg font-bold">
             {rejecting
               ? "That file type can't be read"

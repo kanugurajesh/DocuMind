@@ -106,15 +106,22 @@ const EXAMPLES: Example[] = [
   },
 ];
 
-const START = 500;
+const LANDED = 1200; // when the pages have come to rest
 const STEP = 700;
 const delay = (ms: number) => ({ "--delay": `${ms}ms` }) as CSSProperties;
 
 export function Demo() {
-  const [selected, setSelected] = useState(0);
+  // "start" is when the first passage is marked: at first, once the pages lie
+  const [{ selected, start }, setExample] = useState({
+    selected: 0,
+    start: LANDED,
+  });
   const deskRef = useRef<HTMLDivElement>(null);
   const answerRef = useRef<HTMLDivElement>(null);
   const [threads, setThreads] = useState<string[]>([]);
+  const [waiting, setWaiting] = useState(true); // to be scrolled to
+  const [landed, setLanded] = useState(false);
+  const [active, setActive] = useState<string | null>(null);
   const example = EXAMPLES[selected];
   const sources = example.answer.flatMap(({ source }) => source ?? []);
 
@@ -124,7 +131,7 @@ export function Demo() {
   const measure = useCallback(() => {
     const desk = deskRef.current;
     const answer = answerRef.current;
-    if (!desk || !answer) return;
+    if (!desk || !answer || !landed) return;
     const origin = desk.getBoundingClientRect();
     const x1 = answer.getBoundingClientRect().right - origin.left;
     const paths: string[] = [];
@@ -142,7 +149,7 @@ export function Demo() {
       paths.push(`M${x1} ${y1}C${middle} ${y1} ${middle} ${y2} ${x2} ${y2}`);
     }
     setThreads(paths);
-  }, []);
+  }, [landed]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: another example moves the marks
   useLayoutEffect(measure, [measure, selected]);
@@ -153,23 +160,40 @@ export function Demo() {
     const observer = new ResizeObserver(measure);
     observer.observe(desk);
     document.fonts?.ready.then(measure);
-    // Once the pages have been put down
-    const settled = setTimeout(measure, 1200);
-    return () => {
-      observer.disconnect();
-      clearTimeout(settled);
-    };
+    return () => observer.disconnect();
   }, [measure]);
+
+  // Everything starts when the demo comes into view
+  useEffect(() => {
+    if (!deskRef.current) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => entry.isIntersecting && setWaiting(false),
+      { rootMargin: "0px 0px -30%" },
+    );
+    observer.observe(deskRef.current);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (waiting) return;
+    const timeout = setTimeout(() => setLanded(true), LANDED);
+    return () => clearTimeout(timeout);
+  }, [waiting]);
+
+  // The threads are only put in place once the pages have landed
+  const threadStart = start === LANDED ? 0 : start;
+  const dim = (source: string) => active !== null && active !== source;
 
   return (
     <div
       ref={deskRef}
+      data-waiting={waiting || undefined}
       className="relative grid items-center gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-20"
     >
       <div>
         <div
           ref={answerRef}
-          className="page put-down min-h-60 p-6 text-foreground sm:p-8"
+          className="page land min-h-60 p-6 text-foreground sm:p-8"
           aria-live="polite"
         >
           <p className="text-xl font-bold leading-snug tracking-tight sm:text-2xl">
@@ -180,7 +204,7 @@ export function Demo() {
               <span
                 key={text}
                 className="enter"
-                style={delay(START + index * STEP - 200)}
+                style={delay(start + index * STEP - 200)}
               >
                 {text}
                 {source && (
@@ -189,6 +213,8 @@ export function Demo() {
                     <span
                       className="cite"
                       data-cite={source}
+                      onPointerEnter={() => setActive(source)}
+                      onPointerLeave={() => setActive(null)}
                       style={markerStyle(index + 1)}
                     >
                       {index + 1}
@@ -208,7 +234,10 @@ export function Demo() {
               key={question}
               type="button"
               aria-pressed={index === selected}
-              onClick={() => setSelected(index)}
+              onClick={() => {
+                setExample({ selected: index, start: landed ? 300 : LANDED });
+                setWaiting(false);
+              }}
               className={cn(
                 "block w-full rounded-lg px-3 py-2.5 text-left font-medium text-white transition-colors focus-visible:outline-white",
                 index === selected ? "bg-white/20" : "hover:bg-white/10",
@@ -222,18 +251,23 @@ export function Demo() {
 
       <div className="space-y-5 lg:space-y-6">
         {PAGES.map(({ file, className, text }, index) => {
-          const used = text.some(
-            (part) => typeof part !== "string" && sources.includes(part.id),
-          );
+          const used = text.flatMap((part) =>
+            typeof part !== "string" && sources.includes(part.id)
+              ? part.id
+              : [],
+          )[0];
           return (
             <figure
               key={file}
+              onPointerEnter={() => setActive(used ?? null)}
+              onPointerLeave={() => setActive(null)}
               className={cn(
-                "page put-down p-5 text-foreground shadow-lifted transition-opacity duration-300 sm:p-6",
+                "page land p-5 text-foreground shadow-lifted transition-[opacity,scale] duration-300 ease-out sm:p-6",
                 className,
                 !used && "opacity-55",
+                used && active === used && "scale-[1.025]",
               )}
-              style={delay(80 + index * 90)}
+              style={delay(120 + index * 140)}
             >
               <figcaption className="mb-2 text-sm font-semibold text-muted-foreground">
                 {file}
@@ -250,7 +284,7 @@ export function Demo() {
                       className="mark mark-sweep"
                       style={{
                         ...markerStyle(position),
-                        ...delay(START + (position - 1) * STEP),
+                        ...delay(start + (position - 1) * STEP),
                       }}
                     >
                       {part.text}
@@ -269,18 +303,30 @@ export function Demo() {
         className="pointer-events-none absolute inset-0 hidden size-full overflow-visible lg:block"
       >
         {threads.map((path, index) => (
-          <path
+          <g
             // biome-ignore lint/suspicious/noArrayIndexKey: redrawn in place when the layout changes
             key={index}
-            d={path}
-            pathLength={1}
-            className="thread"
+            className="transition-opacity duration-200"
             style={{
               ...markerStyle(index + 1),
-              ...delay(START + index * STEP + 150),
               stroke: "var(--marker)",
+              opacity: dim(sources[index]) ? 0.2 : 1,
             }}
-          />
+          >
+            <path
+              d={path}
+              pathLength={1}
+              className="thread"
+              style={delay(threadStart + index * STEP + 150)}
+            />
+            {/* Light on its way from the passage to the answer */}
+            <path
+              d={path}
+              pathLength={1}
+              className="bead [animation-direction:reverse]"
+              style={delay(threadStart + index * STEP + 1000)}
+            />
+          </g>
         ))}
       </svg>
     </div>

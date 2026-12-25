@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { gsap, useMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 type Point = [x: number, y: number];
@@ -58,22 +59,89 @@ interface ConnectionsProps {
 
 export function Connections({ layout, className }: ConnectionsProps) {
   const ref = useRef<SVGSVGElement>(null);
-  const [seen, setSeen] = useState(false);
   const [active, setActive] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!ref.current) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry.isIntersecting) return;
-        setSeen(true);
-        observer.disconnect();
-      },
-      { threshold: 0.35 },
-    );
-    observer.observe(ref.current);
-    return () => observer.disconnect();
-  }, []);
+  useMotion(() => {
+    const svg = ref.current;
+    if (!svg) return;
+    const parts = (name: string) => [
+      ...svg.querySelectorAll<SVGElement>(`[data-part="${name}"]`),
+    ];
+    const links = parts("link");
+
+    // Files, then links, then the names they meet at, as the page is scrolled
+    gsap
+      .timeline({
+        scrollTrigger: {
+          trigger: svg,
+          start: "top 80%",
+          end: "bottom 75%",
+          scrub: 0.8,
+        },
+      })
+      .from(parts("file"), {
+        y: -70,
+        rotation: -18,
+        opacity: 0,
+        transformOrigin: "50% 50%",
+        duration: 1,
+        ease: "power3.out",
+        stagger: 0.15,
+      })
+      .fromTo(
+        links,
+        { strokeDasharray: 1, strokeDashoffset: 1 },
+        { strokeDashoffset: 0, duration: 1.2, stagger: 0.12, ease: "none" },
+        0.6,
+      )
+      .from(
+        parts("name"),
+        {
+          scale: 0,
+          transformOrigin: "50% 50%",
+          duration: 0.8,
+          ease: "back.out(1.8)",
+          stagger: 0.2,
+        },
+        0.9,
+      )
+      .fromTo(
+        parts("bead"),
+        { visibility: "hidden" },
+        { visibility: "visible", duration: 0.01 },
+      );
+
+    // The names sway a little, and their links with them
+    const names = parts("sway");
+    const sway = () => {
+      const time = gsap.ticker.time;
+      const offset = NAMES.map((_, index) => [
+        Math.sin(time * 0.7 + index * 1.9) * 5,
+        Math.cos(time * 0.55 + index * 2.6) * 5,
+      ]);
+      names.forEach((name, index) => {
+        name.setAttribute("transform", `translate(${offset[index].join(" ")})`);
+      });
+      for (const path of [...links, ...parts("bead")]) {
+        const { name, file } = path.dataset;
+        const [dx, dy] = offset[Number(name)];
+        const [x, y] = NAMES[Number(name)][layout];
+        path.setAttribute(
+          "d",
+          `M${FILES[Number(file)][layout].join(" ")}L${x + dx} ${y + dy}`,
+        );
+      }
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      gsap.ticker.remove(sway);
+      if (entry.isIntersecting) gsap.ticker.add(sway);
+    });
+    observer.observe(svg);
+    return () => {
+      observer.disconnect();
+      gsap.ticker.remove(sway);
+    };
+  }, [layout]);
 
   const activeFiles = NAMES.find(({ label }) => label === active)?.files;
 
@@ -86,22 +154,37 @@ export function Connections({ layout, className }: ConnectionsProps) {
       className={cn("w-full", className)}
     >
       {NAMES.map((name, index) =>
-        name.files.map((file) => (
-          <path
-            key={`${name.label}-${file}`}
-            d={`M${name[layout].join(" ")}L${FILES[file][layout].join(" ")}`}
-            pathLength={1}
-            className={cn(
-              "stroke-foreground transition-opacity duration-200",
-              seen ? "thread" : "opacity-0",
-            )}
-            style={{
-              strokeWidth: 1.5,
-              animationDelay: `${index * 180}ms`,
-              opacity: active && active !== name.label ? 0.12 : undefined,
-            }}
-          />
-        )),
+        name.files.map((file, position) => {
+          const link = {
+            d: `M${FILES[file][layout].join(" ")}L${name[layout].join(" ")}`,
+            pathLength: 1,
+            "data-name": index,
+            "data-file": file,
+          };
+          return (
+            <g
+              key={`${name.label}-${file}`}
+              className="transition-opacity duration-200"
+              style={{ opacity: active && active !== name.label ? 0.12 : 1 }}
+            >
+              <path
+                {...link}
+                data-part="link"
+                className="stroke-foreground"
+                strokeWidth={active === name.label ? 2.5 : 1.5}
+              />
+              <path
+                {...link}
+                data-part="bead"
+                className="bead"
+                style={{
+                  stroke: `var(--color-marker-${name.color})`,
+                  animationDelay: `${index * 0.7 + position * 0.35}s`,
+                }}
+              />
+            </g>
+          );
+        }),
       )}
 
       {FILES.map(({ label, [layout]: [x, y] }, file) => (
@@ -110,16 +193,18 @@ export function Connections({ layout, className }: ConnectionsProps) {
           className="transition-opacity duration-200"
           style={{ opacity: activeFiles?.includes(file) === false ? 0.3 : 1 }}
         >
-          <path
-            d={`M${x - 20} ${y - 26}h28l12 12v40h-40Z`}
-            className="fill-white stroke-foreground"
-            strokeWidth="1.5"
-          />
-          <path
-            d={`M${x - 12} ${y - 4}h24M${x - 12} ${y + 5}h24M${x - 12} ${y + 14}h15`}
-            className="stroke-input"
-            strokeWidth="2.5"
-          />
+          <g data-part="file">
+            <path
+              d={`M${x - 20} ${y - 26}h28l12 12v40h-40Z`}
+              className="fill-white stroke-foreground"
+              strokeWidth="1.5"
+            />
+            <path
+              d={`M${x - 12} ${y - 4}h24M${x - 12} ${y + 5}h24M${x - 12} ${y + 14}h15`}
+              className="stroke-input"
+              strokeWidth="2.5"
+            />
+          </g>
           <text
             x={x}
             y={y < 200 ? y - 38 : y + 46}
@@ -140,25 +225,28 @@ export function Connections({ layout, className }: ConnectionsProps) {
             key={label}
             onPointerEnter={() => setActive(label)}
             onPointerLeave={() => setActive(null)}
+            data-part="sway"
           >
-            <rect
-              x={x - width / 2}
-              y={y - 17}
-              width={width}
-              height="34"
-              rx="17"
-              fill={`var(--color-marker-${color})`}
-              className="stroke-foreground"
-              strokeWidth="1.5"
-            />
-            <text
-              x={x}
-              y={y + 5}
-              textAnchor="middle"
-              className="fill-foreground text-[15px] font-semibold"
-            >
-              {label}
-            </text>
+            <g data-part="name">
+              <rect
+                x={x - width / 2}
+                y={y - 17}
+                width={width}
+                height="34"
+                rx="17"
+                fill={`var(--color-marker-${color})`}
+                className="stroke-foreground"
+                strokeWidth="1.5"
+              />
+              <text
+                x={x}
+                y={y + 5}
+                textAnchor="middle"
+                className="fill-foreground text-[15px] font-semibold"
+              >
+                {label}
+              </text>
+            </g>
           </g>
         );
       })}

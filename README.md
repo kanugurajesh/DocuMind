@@ -272,7 +272,9 @@ public/         Static files, with the sample documents in examples/
 docs/           Setup guide
 ```
 
-**Built with** Next.js 15, React 19, TypeScript, Tailwind CSS 4, Cytoscape.js, MongoDB, Qdrant, Neo4j, MinIO/S3, Auth.js/Clerk and Docker Compose.
+**Built with** Next.js 15, React 19, TypeScript, Tailwind CSS 4, Three.js, GSAP, Lenis, Cytoscape.js, MongoDB, Qdrant, Neo4j, MinIO/S3, Auth.js/Clerk and Docker Compose.
+
+The paper texture on the home page is from [Poly Haven](https://polyhaven.com/a/white_rough_plaster) (CC0).
 
 <details>
 <summary>More screenshots</summary>

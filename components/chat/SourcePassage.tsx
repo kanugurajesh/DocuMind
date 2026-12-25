@@ -43,6 +43,16 @@ interface SourcePassageProps {
 export function SourcePassage({ open, onClose }: SourcePassageProps) {
   const isWide = useIsWide();
 
+  // The dialog of small screens does this by itself
+  useEffect(() => {
+    if (!open || !isWide) return;
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) onClose();
+    };
+    window.addEventListener("keydown", handleKey);
+    return () => window.removeEventListener("keydown", handleKey);
+  }, [open, isWide, onClose]);
+
   if (!isWide) {
     return (
       <Dialog open={open !== null} onOpenChange={(next) => !next && onClose()}>
@@ -61,50 +71,46 @@ export function SourcePassage({ open, onClose }: SourcePassageProps) {
     );
   }
 
+  if (!open) return null;
+
   return (
     <aside
       aria-label="Source"
-      className="sticky top-0 flex h-full min-h-0 flex-col py-8"
+      className="flex w-[clamp(22rem,34vw,34rem)] shrink-0 flex-col overflow-hidden py-6 pl-2 pr-6"
     >
-      {open ? (
-        <div
-          key={`${open.messageId}-${open.source.chunkId}`}
-          className="page enter flex min-h-0 flex-col"
-        >
-          <div className="flex items-start gap-3 p-6 pb-4">
-            <span
-              className="cite mt-0.5 text-base"
-              style={markerStyle(open.position)}
-            >
-              {open.position}
-            </span>
-            <div className="min-w-0 flex-1">
-              <h2 className="break-words text-lg font-bold leading-snug">
-                {open.source.document.filename}
-              </h2>
-              <p className="text-muted-foreground">
-                Passage {open.source.chunkIndex + 1}
-              </p>
-            </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={onClose}
-              aria-label="Close source"
-              className="-mr-2 -mt-2"
-            >
-              <X />
-            </Button>
+      <div
+        key={`${open.messageId}-${open.source.chunkId}`}
+        className="page slide-in flex min-h-0 flex-col"
+      >
+        <div className="flex items-start gap-3 p-6 pb-4">
+          <span
+            className="cite mt-0.5 text-base"
+            style={markerStyle(open.position)}
+          >
+            {open.position}
+          </span>
+          <div className="min-w-0 flex-1">
+            <h2 className="break-words text-lg font-bold leading-snug">
+              {open.source.document.filename}
+            </h2>
+            <p className="text-muted-foreground">
+              Passage {open.source.chunkIndex + 1}
+            </p>
           </div>
-          <div className="min-h-0 overflow-y-auto px-6 pb-8">
-            <Passage open={open} />
-          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onClose}
+            title="Close (Esc)"
+          >
+            <X />
+            Close
+          </Button>
         </div>
-      ) : (
-        <p className="rounded-lg border-2 border-dashed border-input p-6 text-muted-foreground">
-          Choose a number in an answer to read the passage it came from.
-        </p>
-      )}
+        <div className="min-h-0 overflow-y-auto px-6 pb-8">
+          <Passage open={open} />
+        </div>
+      </div>
     </aside>
   );
 }

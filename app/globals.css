@@ -7,6 +7,8 @@
   - A highlighter colour always stands for something: a source, or a kind of
     node in the graph. It is never decoration.
   - Serif (font-serif) is only for text quoted from the user's documents.
+  - Things move the way paper does: they fall, land, slide or get marked. With
+    reduced motion everything is in place from the start.
 */
 
 @theme inline {
@@ -59,6 +61,15 @@
 }
 
 @layer base {
+  html {
+    scrollbar-color: var(--color-input) transparent;
+  }
+
+  /* Areas that scroll inside a page */
+  body * {
+    scrollbar-width: thin;
+  }
+
   body {
     background: var(--color-background);
     color: var(--color-foreground);
@@ -161,8 +172,52 @@
     animation: enter 320ms var(--ease-out) var(--delay, 0ms) backwards;
   }
 
-  .put-down {
-    animation: put-down 700ms var(--ease-out) var(--delay, 0ms) backwards;
+  /* A page that falls from the scene above it */
+  .land {
+    animation: land 1000ms var(--ease-out) var(--delay, 0ms) backwards;
+  }
+
+  /* Pages in a hand, spread when there is something to take */
+  .fan > g {
+    transform-origin: 50% 110%;
+    transition: transform 420ms var(--ease-out);
+  }
+  .fan > :nth-child(1) {
+    transform: rotate(-7deg);
+  }
+  .fan > :nth-child(3) {
+    transform: rotate(7deg);
+  }
+  .fan[data-open="true"] > :nth-child(1) {
+    transform: rotate(-26deg) translateY(-8px);
+  }
+  .fan[data-open="true"] > :nth-child(2) {
+    transform: translateY(-12px);
+  }
+  .fan[data-open="true"] > :nth-child(3) {
+    transform: rotate(26deg) translateY(-8px);
+  }
+
+  /* The source, coming in beside the answer */
+  .slide-in {
+    animation: slide-in 380ms var(--ease-out) backwards;
+  }
+
+  /* One line of a headline, rising from behind an edge */
+  .rise-line {
+    display: block;
+    overflow: clip;
+    margin-bottom: -0.14em;
+    padding-bottom: 0.14em;
+  }
+  .rise-line > span {
+    display: block;
+    animation: rise 1000ms var(--ease-out) backwards;
+  }
+
+  /* Until it is scrolled to */
+  [data-waiting] * {
+    animation-play-state: paused !important;
   }
 
   .field {
@@ -225,6 +280,16 @@
     stroke-width: 3;
     stroke-linecap: round;
     animation: draw 600ms var(--ease-in-out) var(--delay, 0ms) backwards;
+  }
+
+  /* A light that travels along a thread. The path needs pathLength="1". */
+  .bead {
+    fill: none;
+    stroke-width: 9;
+    stroke-linecap: round;
+    stroke-dasharray: 0.001 2;
+    animation: travel 3.4s var(--ease-in-out) var(--delay, 0ms) infinite
+      backwards;
   }
 }
 
@@ -305,11 +370,39 @@
   }
 }
 
-/* Pages put down on the desk */
-@keyframes put-down {
+@keyframes travel {
+  from {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+  12%,
+  78% {
+    opacity: 1;
+  }
+  90%,
+  to {
+    stroke-dashoffset: -1;
+    opacity: 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(108%);
+  }
+}
+
+@keyframes slide-in {
   from {
     opacity: 0;
-    transform: translateY(28px) rotate(0deg);
+    transform: translateX(3rem) rotate(1.5deg);
+  }
+}
+
+@keyframes land {
+  from {
+    opacity: 0;
+    transform: translateY(-15rem) rotate(-13deg) scale(1.12);
   }
 }
 
@@ -318,8 +411,13 @@
   .mark-sweep,
   .thread,
   .enter,
-  .put-down {
+  .land,
+  .rise-line > span,
+  .slide-in {
     animation: fade 200ms ease backwards !important;
+  }
+  .bead {
+    display: none;
   }
   .dialog[data-state="open"],
   .menu[data-state="open"] {
