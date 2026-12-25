@@ -19,7 +19,26 @@ export const clerkAppearance = {
   },
 };
 
-// For a form that is part of a page with its own title
+// The first step of each form. Clerk would name the app as its dashboard does.
+export const clerkLocalization = {
+  signIn: {
+    start: {
+      title: "Welcome back",
+      titleCombined: "Welcome back",
+      subtitle: "Sign in to your documents.",
+      subtitleCombined: "Sign in to your documents.",
+    },
+  },
+  signUp: {
+    start: {
+      title: "Create an account",
+      subtitle: "It's free. You can start with sample documents.",
+    },
+  },
+};
+
+// For a form that fills a page. Its heading is the page's title, because it
+// changes with each step, such as "Check your email".
 export const clerkFormAppearance = {
   elements: {
     rootBox: { width: "100%" },
@@ -30,7 +49,14 @@ export const clerkFormAppearance = {
       border: "none",
       boxShadow: "none",
     },
-    header: { display: "none" },
+    header: { textAlign: "left", gap: "0.5rem" },
+    headerTitle: {
+      fontSize: "2.25rem",
+      fontWeight: 700,
+      lineHeight: 1.1,
+      letterSpacing: "-0.02em",
+    },
+    headerSubtitle: { fontSize: "1.125rem", lineHeight: 1.55 },
     footer: { background: "none" },
   },
 };

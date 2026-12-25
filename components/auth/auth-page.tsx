@@ -3,12 +3,10 @@ import type { ReactNode } from "react";
 import { Logo } from "@/components/brand/logo";
 
 interface AuthPageProps {
-  title: string;
-  description: string;
   children: ReactNode;
 }
 
-export function AuthPage({ title, description, children }: AuthPageProps) {
+export function AuthPage({ children }: AuthPageProps) {
   return (
     <div className="grid min-h-dvh grid-rows-[auto_1fr] lg:grid-cols-2 lg:grid-rows-1">
       <div className="flex flex-col justify-between gap-10 bg-primary px-5 py-6 text-white sm:px-8 lg:p-12 [&_:focus-visible]:outline-white">
@@ -28,12 +26,24 @@ export function AuthPage({ title, description, children }: AuthPageProps) {
         </p>
       </div>
       <main className="flex items-center justify-center px-5 py-12 sm:px-8">
-        <div className="w-full max-w-sm">
-          <h1 className="mb-2 text-4xl font-bold">{title}</h1>
-          <p className="mb-8 text-lg text-muted-foreground">{description}</p>
-          {children}
-        </div>
+        <div className="w-full max-w-sm">{children}</div>
       </main>
     </div>
+  );
+}
+
+// Clerk's forms bring their own
+export function AuthHeading({
+  title,
+  description,
+}: {
+  title: string;
+  description: string;
+}) {
+  return (
+    <>
+      <h1 className="mb-2 text-4xl font-bold">{title}</h1>
+      <p className="mb-8 text-lg text-muted-foreground">{description}</p>
+    </>
   );
 }
