@@ -4,7 +4,7 @@ import { ClerkProvider } from "@clerk/nextjs";
 import { SessionProvider } from "next-auth/react";
 import type React from "react";
 import { isLocalAuth } from "@/lib/auth/client";
-import { clerkAppearance } from "@/lib/clerk-appearance";
+import { clerkAppearance, clerkLocalization } from "@/lib/clerk-appearance";
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   if (isLocalAuth) {
@@ -14,6 +14,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   return (
     <ClerkProvider
       appearance={clerkAppearance}
+      localization={clerkLocalization}
       signInFallbackRedirectUrl="/dashboard"
       signUpFallbackRedirectUrl="/dashboard"
     >
