@@ -12,6 +12,7 @@ import {
   nodeKind,
   nodeName,
 } from "@/lib/graph-display";
+import { gsap, prefersStill } from "@/lib/motion";
 import type { GraphVisualizationProps } from "@/types";
 
 cytoscape.use(coseBilkent);
@@ -140,14 +141,29 @@ export function GraphVisualization({
       near.addClass("near");
       node.addClass("chosen");
     });
+
+    // Dashes run along the links of the chosen node
+    if (!selectedId || prefersStill()) return;
+    const run = () => {
+      cy.edges(".near").style("line-dash-offset", -gsap.ticker.time * 26);
+    };
+    gsap.ticker.add(run);
+    return () => {
+      gsap.ticker.remove(run);
+      if (!cy.destroyed()) cy.edges().removeStyle("line-dash-offset");
+    };
   }, [selectedId, graphData]);
 
   const zoomBy = (factor: number) => {
     const cy = cyRef.current;
     if (!cy) return;
-    cy.zoom({
-      level: cy.zoom() * factor,
-      renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 },
+    cy.stop().animate({
+      zoom: {
+        level: cy.zoom() * factor,
+        renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 },
+      },
+      duration: prefersStill() ? 0 : 260,
+      easing: "ease-out-cubic",
     });
   };
 
@@ -182,7 +198,14 @@ export function GraphVisualization({
         <Button
           variant="ghost"
           size="icon"
-          onClick={() => cyRef.current?.fit(undefined, padding())}
+          onClick={() => {
+            const cy = cyRef.current;
+            cy?.stop().animate({
+              fit: { eles: cy.elements(), padding: padding() },
+              duration: prefersStill() ? 0 : 420,
+              easing: "ease-in-out-cubic",
+            });
+          }}
           aria-label="Show everything"
         >
           <Maximize />
@@ -269,7 +292,16 @@ function stylesheet(container: HTMLElement): StylesheetJson {
       selector: "edge[structural = 1]",
       style: { width: 1.5, "line-color": color("--color-input"), opacity: 1 },
     },
-    { selector: "edge.near", style: { "line-color": ink, opacity: 1 } },
+    {
+      selector: "edge.near",
+      style: {
+        width: 2.5,
+        "line-color": ink,
+        "line-style": "dashed",
+        "line-dash-pattern": [9, 6],
+        opacity: 1,
+      },
+    },
     {
       selector: "edge.hover",
       style: {

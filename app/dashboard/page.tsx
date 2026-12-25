@@ -10,6 +10,8 @@ import { DocumentList } from "@/components/documents/DocumentList";
 import { DocumentUpload } from "@/components/documents/DocumentUpload";
 import { SampleDocumentsButton } from "@/components/documents/SampleDocumentsButton";
 import { AppLayout } from "@/components/layout/app-layout";
+import { PaperScene } from "@/components/motion/paper-scene";
+import { SmoothScroll } from "@/components/motion/smooth-scroll";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
@@ -158,7 +160,8 @@ export default function DashboardPage() {
 
   return (
     <AppLayout>
-      <div className="mx-auto max-w-4xl space-y-6 px-4 py-8 sm:px-6 sm:py-12">
+      <SmoothScroll />
+      <div className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6 sm:py-12">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-4xl font-bold sm:text-5xl">Documents</h1>
@@ -194,17 +197,20 @@ export default function DashboardPage() {
           <ReadingPage label="Opening your documents…" />
         ) : documents.length === 0 ? (
           !error && (
-            <div className="page enter px-6 py-14 text-center">
-              <h2 className="mb-2 text-2xl font-bold">Nothing here yet</h2>
-              <p className="mx-auto mb-6 max-w-md text-muted-foreground">
-                Add a file above, or start with four short made-up documents to
-                see how answers and their sources work.
-              </p>
-              <SampleDocumentsButton
-                onDone={(succeeded) =>
-                  succeeded ? router.push("/chat") : fetchDocuments(false)
-                }
-              />
+            <div className="enter grid items-center gap-6 py-6 md:grid-cols-2">
+              <div>
+                <h2 className="mb-3 text-3xl font-bold">Nothing here yet</h2>
+                <p className="mb-6 max-w-md text-lg text-muted-foreground">
+                  Add a file above, or start with four short made-up documents
+                  to see how answers and their sources work.
+                </p>
+                <SampleDocumentsButton
+                  onDone={(succeeded) =>
+                    succeeded ? router.push("/chat") : fetchDocuments(false)
+                  }
+                />
+              </div>
+              <PaperScene arrangement="few" className="h-96 bg-background" />
             </div>
           )
         ) : (

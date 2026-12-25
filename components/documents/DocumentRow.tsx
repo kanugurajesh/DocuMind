@@ -2,7 +2,7 @@
 
 import axios from "axios";
 import { Download, Info, MoreVertical, RotateCw, Trash2 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Reading } from "@/components/brand/reading";
 import { Button } from "@/components/ui/button";
 import {
@@ -42,9 +42,20 @@ export function DocumentRow({
 
   const name = document.originalName || document.filename;
   const { pageCount, wordCount, title, author } = document.metadata ?? {};
+  const reading = isBeingProcessed(document);
+  const wasReading = useRef(reading);
+  const [justRead, setJustRead] = useState(false);
   const failed = document.processingStatus === "failed";
   const incomplete =
     document.processingStatus === "completed" && document.graphIncomplete;
+
+  // Goes over the name once when the document has been read
+  useEffect(() => {
+    if (wasReading.current && document.processingStatus === "completed") {
+      setJustRead(true);
+    }
+    wasReading.current = reading;
+  }, [reading, document.processingStatus]);
 
   const handleReprocess = async () => {
     setIsReprocessing(true);
@@ -81,14 +92,20 @@ export function DocumentRow({
   };
 
   return (
-    <li className="enter flex items-start gap-4 p-4 sm:px-6">
+    <li className="flex items-start gap-4 bg-card p-4 first:rounded-t-page last:rounded-b-page sm:px-6">
       <FileKind kind={getFileKind(document.fileType)} />
 
       <div className="min-w-0 flex-1">
         <h3 className="break-words text-lg font-semibold leading-snug tracking-normal">
-          {name}
+          <span
+            className={cn(
+              justRead && "mark mark-sweep [--marker:var(--color-marker-4)]",
+            )}
+          >
+            {name}
+          </span>
         </h3>
-        {isBeingProcessed(document) ? (
+        {reading ? (
           <Reading
             className="mt-1.5"
             label={

@@ -4,6 +4,10 @@ import { redirect } from "next/navigation";
 import { Logo } from "@/components/brand/logo";
 import { Connections } from "@/components/landing/connections";
 import { Demo } from "@/components/landing/demo";
+import { Steps } from "@/components/landing/steps";
+import { PaperScene } from "@/components/motion/paper-scene";
+import { RevealHeading, RevealRows } from "@/components/motion/reveal";
+import { SmoothScroll } from "@/components/motion/smooth-scroll";
 import { Button, type ButtonProps } from "@/components/ui/button";
 import { currentUser } from "@/lib/auth";
 
@@ -13,24 +17,6 @@ const DEVELOPER_LINKS = [
   { label: "GitHub", href: "https://github.com/kanugurajesh" },
   { label: "LinkedIn", href: "https://www.linkedin.com/in/kanugurajesh" },
   { label: "Email", href: "mailto:rajeshkanugu.work@gmail.com" },
-];
-
-const steps = [
-  {
-    title: "Add your files",
-    description:
-      "PDF, Word or plain text, up to 4.5 MB each. Documind reads them in the background and tells you when they're ready.",
-  },
-  {
-    title: "Ask in your own words",
-    description:
-      "It searches by meaning, not by matching words. If the first search leaves a gap, it searches again with what it learned.",
-  },
-  {
-    title: "Check the passage",
-    description:
-      "Every number in an answer opens the text it came from. If your files don't cover a question, the answer says so.",
-  },
 ];
 
 const facts = [
@@ -84,54 +70,70 @@ export default async function Home() {
 
   return (
     <div className="overflow-x-clip">
+      <SmoothScroll />
       <div className="bg-primary text-white [&_:focus-visible]:outline-white">
-        <header className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5 sm:px-8">
-          <Logo />
-          <SignIn variant="inverse">Sign in</SignIn>
-        </header>
+        <div className="relative isolate flex min-h-[max(100svh,38rem)] flex-col">
+          <PaperScene
+            arrangement="hero"
+            drops
+            className="absolute inset-0 -z-10 bg-primary [mask-image:linear-gradient(#000_82%,transparent)]"
+          />
+          <header className="mx-auto flex w-full max-w-7xl items-center justify-between px-5 py-5 sm:px-8">
+            <Logo />
+            <SignIn className="bg-foreground hover:bg-foreground/85">
+              Sign in
+            </SignIn>
+          </header>
 
-        <main className="mx-auto max-w-7xl px-5 pb-20 pt-8 sm:px-8 lg:pb-28 lg:pt-12">
-          <h1 className="text-[clamp(2.5rem,8.2vw,7.25rem)] font-bold leading-[0.95] tracking-[-0.045em]">
-            <span className="block">Ask your documents.</span>
-            <span className="block">See where it says so.</span>
-          </h1>
-          <div className="mb-14 mt-8 flex flex-col items-start gap-6 lg:mb-16 lg:flex-row lg:items-center lg:gap-12">
-            <p className="max-w-xl text-pretty text-lg leading-relaxed text-white/90 sm:text-xl">
+          <main className="mx-auto w-full max-w-7xl flex-1 px-5 pb-[46svh] pt-6 sm:px-8 landscape:flex landscape:flex-col landscape:justify-center landscape:pb-16 landscape:pt-0">
+            <h1 className="text-[clamp(3.25rem,min(15vw,11svh),7rem)] font-bold leading-[0.92] tracking-[-0.045em] landscape:text-[clamp(3rem,min(7.6vw,14.5svh),8rem)]">
+              {["Ask your", "documents.", "See where", "it says so."].map(
+                (line, index) => (
+                  <span key={line} className="rise-line">
+                    <span style={{ animationDelay: `${index * 90}ms` }}>
+                      {line}{" "}
+                    </span>
+                  </span>
+                ),
+              )}
+            </h1>
+            <p className="enter mt-6 max-w-md text-pretty text-lg leading-relaxed text-white/90 [--delay:450ms] sm:text-xl">
               Documind answers questions about your files in plain language, and
               marks the exact passages behind every answer.
             </p>
-            <SignUp variant="paper" size="lg">
-              Create a free account
-            </SignUp>
-          </div>
+            <div className="enter mt-7 flex flex-wrap items-center gap-3 [--delay:560ms]">
+              <SignUp variant="paper" size="lg">
+                Create a free account
+              </SignUp>
+              <Button asChild variant="inverse" size="lg">
+                <a href="#demo">See it answer</a>
+              </Button>
+            </div>
+          </main>
+        </div>
+
+        <section
+          id="demo"
+          aria-label="An example"
+          className="mx-auto max-w-7xl px-5 pb-20 pt-10 sm:px-8 lg:pb-28 lg:pt-16"
+        >
           <Demo />
-        </main>
+        </section>
       </div>
 
       <section className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:py-28">
-        <h2 className="mb-12 max-w-2xl text-3xl font-bold leading-tight sm:text-4xl">
+        <RevealHeading className="mb-14 max-w-2xl text-3xl font-bold leading-tight sm:text-5xl">
           From a pile of files to an answer you can check
-        </h2>
-        <ol className="grid gap-10 md:grid-cols-3 md:gap-12">
-          {steps.map(({ title, description }, index) => (
-            <li key={title}>
-              <h3 className="mb-2 text-xl font-bold">
-                {index + 1}. {title}
-              </h3>
-              <p className="max-w-prose leading-relaxed text-muted-foreground">
-                {description}
-              </p>
-            </li>
-          ))}
-        </ol>
+        </RevealHeading>
+        <Steps />
       </section>
 
       <section className="bg-card">
         <div className="mx-auto grid max-w-7xl items-center gap-12 px-5 py-20 sm:px-8 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-20 lg:py-28">
           <div>
-            <h2 className="mb-5 text-3xl font-bold leading-tight sm:text-4xl">
+            <RevealHeading className="mb-5 text-3xl font-bold leading-tight sm:text-4xl">
               The same name turns up in more than one file
-            </h2>
+            </RevealHeading>
             <p className="max-w-prose text-lg leading-relaxed text-muted-foreground">
               Documind notes the people, places and organizations in everything
               you add, and draws how your files connect. Open the graph to find
@@ -146,30 +148,38 @@ export default async function Home() {
       </section>
 
       <section className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:py-28">
-        <h2 className="mb-10 text-3xl font-bold leading-tight sm:text-4xl">
+        <RevealHeading className="mb-10 text-3xl font-bold leading-tight sm:text-5xl">
           What happens to your documents
-        </h2>
-        <dl className="border-t border-input">
+        </RevealHeading>
+        <RevealRows>
           {facts.map(({ title, description }) => (
             <div
               key={title}
-              className="grid gap-2 border-b border-input py-6 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-12"
+              className="relative grid gap-2 py-7 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-12"
             >
+              <span
+                data-line=""
+                className="absolute inset-x-0 top-0 h-px origin-left bg-input"
+              />
               <dt className="text-xl font-bold">{title}</dt>
               <dd className="max-w-prose text-lg leading-relaxed text-muted-foreground">
                 {description}
               </dd>
             </div>
           ))}
-        </dl>
+        </RevealRows>
       </section>
 
-      <section className="bg-primary text-white [&_:focus-visible]:outline-white">
-        <div className="mx-auto flex max-w-7xl flex-col items-start gap-8 px-5 py-20 sm:px-8 lg:flex-row lg:items-center lg:justify-between lg:py-24">
+      <section className="relative isolate bg-primary text-white [&_:focus-visible]:outline-white">
+        <PaperScene
+          arrangement="around"
+          className="absolute inset-0 -z-10 bg-primary"
+        />
+        <div className="mx-auto flex min-h-[80svh] max-w-7xl flex-col items-center justify-center gap-8 px-5 py-24 text-center sm:px-8">
           <div>
-            <h2 className="mb-3 text-3xl font-bold leading-tight sm:text-5xl">
+            <RevealHeading className="mb-4 text-4xl font-bold leading-[1.05] sm:text-7xl">
               Ask your first question
-            </h2>
+            </RevealHeading>
             <p className="text-lg text-white/90">
               No files to hand? Start with the four sample documents.
             </p>

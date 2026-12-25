@@ -1,7 +1,14 @@
 "use client";
 
 import { RotateCcw, Search } from "lucide-react";
-import { memo, useMemo, useState } from "react";
+import {
+  type ComponentProps,
+  createContext,
+  memo,
+  useContext,
+  useMemo,
+  useState,
+} from "react";
 import Markdown, { type Components } from "react-markdown";
 import { Reading } from "@/components/brand/reading";
 import { Button } from "@/components/ui/button";
@@ -18,7 +25,10 @@ export const ChatMessage = memo(function ChatMessage({
 }: ChatMessageProps) {
   if (message.role === "user") {
     return (
-      <h2 className="enter whitespace-pre-wrap break-words pt-4 text-2xl font-bold leading-snug first:pt-0">
+      <h2
+        data-question=""
+        className="enter whitespace-pre-wrap break-words pt-4 text-2xl font-bold leading-snug first:pt-0 sm:text-3xl"
+      >
         {message.content}
       </h2>
     );
@@ -48,7 +58,7 @@ export const ChatMessage = memo(function ChatMessage({
 
   return (
     <div
-      className="page enter p-5 sm:p-7"
+      className="page enter @container p-5 sm:p-8"
       aria-live="polite"
       aria-busy={pending}
     >
@@ -89,6 +99,33 @@ export const ChatMessage = memo(function ChatMessage({
     </div>
   );
 });
+
+// The id of the open source. A context, because the numbers in the text would
+// be replaced by new ones, and lose focus, if they were rendered with it.
+const OpenId = createContext<string | undefined>(undefined);
+
+interface CitationProps extends ComponentProps<"button"> {
+  position: number;
+  source?: SearchResult;
+}
+
+function Citation({ position, source, ...props }: CitationProps) {
+  const openId = useContext(OpenId);
+  return (
+    <button
+      type="button"
+      disabled={!source}
+      aria-label={`Source ${position}${source ? `, ${source.document.filename}` : ""}`}
+      aria-pressed={source !== undefined && source.chunkId === openId}
+      title={source?.document.filename}
+      className="cite"
+      style={markerStyle(position)}
+      {...props}
+    >
+      {position}
+    </button>
+  );
+}
 
 interface AnswerProps {
   messageId: string;
@@ -137,9 +174,9 @@ function Answer({
         const position = order.indexOf(Number(citation[1])) + 1;
         const source = sources?.[Number(citation[1]) - 1];
         return (
-          <button
-            type="button"
-            disabled={!source}
+          <Citation
+            position={position}
+            source={source}
             onClick={() =>
               source &&
               onSourceClick({
@@ -149,18 +186,11 @@ function Answer({
                 claim: citingText(markdown, Number(citation[1])),
               })
             }
-            aria-label={`Source ${position}${source ? `, ${source.document.filename}` : ""}`}
-            aria-pressed={source !== undefined && source.chunkId === openId}
-            title={source?.document.filename}
-            className="cite"
-            style={markerStyle(position)}
-          >
-            {position}
-          </button>
+          />
         );
       },
     }),
-    [markdown, order, sources, onSourceClick, messageId, openId],
+    [markdown, order, sources, onSourceClick, messageId],
   );
 
   const used = sources
@@ -188,17 +218,20 @@ function Answer({
   };
 
   return (
-    <>
-      <div className="space-y-4 break-words text-lg leading-relaxed [&_:is(h1,h2,h3)]:text-xl [&_:is(h1,h2,h3)]:font-bold [&_code]:text-[0.92em] [&_li]:mt-1.5 [&_ol]:list-decimal [&_ol]:pl-6 [&_pre]:overflow-x-auto [&_ul]:list-disc [&_ul]:pl-6">
+    // Its sources are beside the answer where there is room, or under it
+    <div className="@4xl:grid @4xl:grid-cols-[minmax(0,1fr)_21rem] @4xl:gap-10">
+      <div className="max-w-[78ch] space-y-4 break-words text-lg leading-relaxed [&_:is(h1,h2,h3)]:text-xl [&_:is(h1,h2,h3)]:font-bold [&_code]:text-[0.92em] [&_li]:mt-1.5 [&_ol]:list-decimal [&_ol]:pl-6 [&_pre]:overflow-x-auto [&_ul]:list-disc [&_ul]:pl-6">
         {/* Images are dropped: a document could otherwise make the model
             embed one that calls out to another site */}
-        <Markdown disallowedElements={["img"]} components={components}>
-          {markdown}
-        </Markdown>
+        <OpenId value={openId}>
+          <Markdown disallowedElements={["img"]} components={components}>
+            {markdown}
+          </Markdown>
+        </OpenId>
       </div>
 
       {used.length + others.length > 0 && (
-        <div className="enter -mx-3 mt-6 border-t border-border pt-3">
+        <div className="enter -mx-3 mt-6 border-t border-border pt-3 @4xl:mx-0 @4xl:mt-0 @4xl:border-l @4xl:border-t-0 @4xl:pl-4 @4xl:pt-0">
           {used.length > 0 && (
             <ul>{used.map((source, index) => row(source, index, true))}</ul>
           )}
@@ -223,7 +256,7 @@ function Answer({
           )}
         </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -262,7 +295,7 @@ function SourceRow({
           <span className="block break-words font-semibold">
             {source.document.filename}
           </span>
-          <span className="line-clamp-1 font-serif text-[0.9375rem] text-muted-foreground">
+          <span className="line-clamp-2 font-serif text-[0.9375rem] text-muted-foreground">
             {preview}
           </span>
         </span>
