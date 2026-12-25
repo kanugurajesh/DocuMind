@@ -74,18 +74,21 @@ NEO4J_USERNAME=neo4j
 NEO4J_PASSWORD=your_neo4j_password
 
 # File Storage
-# Mode: "local" (Docker Desktop MinIO, http://localhost:9000) | "cloud" (uses AWS S3)
+# Mode: "local" (Docker Desktop MinIO, http://localhost:9000) | "cloud" (AWS S3 or Backblaze B2)
 STORAGE_MODE=local
 STORAGE_LOCAL_ENDPOINT=http://localhost:9000
 STORAGE_LOCAL_ACCESS_KEY=minioadmin
 STORAGE_LOCAL_SECRET_KEY=minioadmin
 STORAGE_LOCAL_BUCKET_NAME=documind
 
-# AWS S3 Storage (used when STORAGE_MODE=cloud)
+# AWS S3 or Backblaze B2 (used when STORAGE_MODE=cloud)
 AWS_REGION=us-east-1
 AWS_ACCESS_KEY_ID=your_aws_access_key_id
 AWS_SECRET_ACCESS_KEY=your_aws_secret_access_key
 AWS_S3_BUCKET_NAME=your-bucket-name
+# Only for Backblaze B2. AWS_REGION is then the region in this address, and the
+# access key is a B2 application key
+# AWS_S3_ENDPOINT=https://s3.us-east-005.backblazeb2.com
 
 # AI / LLM Configuration
 # Mode: "local" (Docker Desktop Ollama, http://localhost:11434) | "cloud" (uses Gemini)
@@ -263,6 +266,23 @@ AWS_SECRET_ACCESS_KEY=your_aws_secret_access_key
 AWS_S3_BUCKET_NAME=your-bucket-name
 ```
 
+**Cloud (Backblaze B2):**
+
+1. Create a private bucket in your B2 account, without Object Lock, which would stop files from being deleted. Its endpoint is shown with the bucket, such as `s3.us-east-005.backblazeb2.com`
+2. Create an application key with read and write access to that bucket, and allow it to list all bucket names. The master key doesn't work with B2's S3-compatible API
+
+Set in `.env.local`, with the region from the endpoint:
+```env
+STORAGE_MODE=cloud
+AWS_S3_ENDPOINT=https://s3.us-east-005.backblazeb2.com
+AWS_REGION=us-east-005
+AWS_ACCESS_KEY_ID=your_b2_key_id
+AWS_SECRET_ACCESS_KEY=your_b2_application_key
+AWS_S3_BUCKET_NAME=your-bucket-name
+```
+
+B2 keeps old versions of files, so with `AWS_S3_ENDPOINT` set the app deletes every version of a file. Leave it unset for AWS S3. Files aren't moved when you switch: copy them to the new bucket under the same keys, or upload the documents again.
+
 ### AI Provider — Local or Cloud
 
 Chat, embeddings, and entity/topic extraction all go through a single `openai` SDK client (`lib/ai/client.ts`) configured in `.env.local`: `AI_MODE` picks local or cloud, and `CHAT_PROVIDER` / `EMBEDDING_PROVIDER` optionally override it per task. Ollama and Gemini both expose an OpenAI-compatible API, so one SDK covers both and no OpenAI account is needed.
@@ -343,7 +363,7 @@ To switch MongoDB, Qdrant, Neo4j, file storage, the AI provider, or authenticati
 | `MONGODB_MODE` | Docker Desktop (`mongodb://localhost:27017`) | MongoDB Atlas (`MONGODB_URI`) |
 | `QDRANT_MODE` | Docker Desktop (`http://localhost:6333`) | Qdrant Cloud (`QDRANT_URL` + `QDRANT_API_KEY`) |
 | `NEO4J_MODE` | Docker Desktop (`bolt://localhost:7687`) | Neo4j Aura (`NEO4J_URI` + credentials) |
-| `STORAGE_MODE` | Docker Desktop MinIO (`http://localhost:9000`) | AWS S3 (`AWS_S3_BUCKET_NAME` + credentials) |
+| `STORAGE_MODE` | Docker Desktop MinIO (`http://localhost:9000`) | AWS S3, or Backblaze B2 with `AWS_S3_ENDPOINT` (`AWS_S3_BUCKET_NAME` + credentials) |
 | `AI_MODE` | Docker Desktop Ollama (`http://localhost:11434`) | Gemini (`GEMINI_API_KEY`) |
 | `AUTH_MODE` (+ `NEXT_PUBLIC_AUTH_MODE`) | Self-hosted Auth.js (`AUTH_SECRET`, no container) | Clerk (`CLERK_SECRET_KEY` + publishable key) |
 
@@ -446,7 +466,7 @@ If uploads or downloads fail with connection or credential errors:
    npm run docker:up
    ```
 2. **Verify the container is healthy** — open `http://localhost:9001` in your browser (login: `minioadmin` / `minioadmin`)
-3. **Cloud mode issues** — check that `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_S3_BUCKET_NAME` are correct and the IAM user has read/write access to the bucket
+3. **Cloud mode issues** — check that `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_S3_BUCKET_NAME` are correct and the IAM user or B2 application key has read/write access to the bucket. For B2, `AWS_S3_ENDPOINT` must start with `https://` and contain the same region as `AWS_REGION`
 4. **After changing `STORAGE_MODE`**, restart the dev server — the client is initialized once per process
 
 ### AI Provider Errors

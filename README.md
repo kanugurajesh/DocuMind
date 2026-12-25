@@ -249,7 +249,7 @@ lib/
   ai/           Ingestion, embeddings, chat, agent, entities, topics, AI client
   db/           MongoDB, Qdrant and Neo4j access
   auth/         One interface over Auth.js and Clerk
-  storage/      MinIO and S3
+  storage/      MinIO, S3 and Backblaze B2
 eval/           Datasets, metrics, runners and saved results
 public/         Static files, with the sample documents in examples/
 docs/           Setup guide

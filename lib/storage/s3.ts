@@ -6,6 +6,8 @@ import {
   HeadObjectCommand,
   ListObjectsV2Command,
   type ListObjectsV2CommandOutput,
+  ListObjectVersionsCommand,
+  type ListObjectVersionsCommandOutput,
   PutObjectCommand,
   type PutObjectCommandOutput,
   S3Client,
@@ -24,6 +26,16 @@ function getLocalEndpoint(): string {
   return process.env.STORAGE_LOCAL_ENDPOINT ?? "http://localhost:9000";
 }
 
+// Set for Backblaze B2, and unset for AWS S3
+function getCloudEndpoint(): string | undefined {
+  return process.env.AWS_S3_ENDPOINT || undefined;
+}
+
+// Backblaze B2 keeps every version of a file, so a plain delete only hides it
+function keepsDeletedFiles(): boolean {
+  return getStorageMode() === "cloud" && getCloudEndpoint() !== undefined;
+}
+
 export function getS3Client(): S3Client {
   if (!s3Client) {
     if (getStorageMode() === "local") {
@@ -37,8 +49,16 @@ export function getS3Client(): S3Client {
         },
       });
     } else {
+      const endpoint = getCloudEndpoint();
       s3Client = new S3Client({
         region: process.env.AWS_REGION!,
+        ...(endpoint && {
+          endpoint,
+          forcePathStyle: true,
+          // B2 refuses requests with the checksum headers the SDK adds by default
+          requestChecksumCalculation: "WHEN_REQUIRED",
+          responseChecksumValidation: "WHEN_REQUIRED",
+        }),
         credentials: {
           accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
           secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
@@ -132,11 +152,12 @@ export async function uploadFileBuffer(
   try {
     const uploadResponse = await s3.send(command);
 
-    // Construct the storage URL (path-style for local MinIO, virtual-hosted-style for AWS)
-    const blobUrl =
-      getStorageMode() === "local"
-        ? `${getLocalEndpoint()}/${bucketName}/${key}`
-        : `https://${bucketName}.s3.${process.env.AWS_REGION}.amazonaws.com/${key}`;
+    // Construct the storage URL (path-style for MinIO and B2, virtual-hosted-style for AWS)
+    const endpoint =
+      getStorageMode() === "local" ? getLocalEndpoint() : getCloudEndpoint();
+    const blobUrl = endpoint
+      ? `${endpoint}/${bucketName}/${key}`
+      : `https://${bucketName}.s3.${process.env.AWS_REGION}.amazonaws.com/${key}`;
 
     return {
       blobUrl,
@@ -218,8 +239,48 @@ export async function getFileDownloadUrl(
   }
 }
 
+// Delete every version of the files under a prefix, and the markers that hide
+// them. With `onlyKey`, of that one file.
+async function deleteVersions(prefix: string, onlyKey?: string): Promise<void> {
+  const s3 = getS3Client();
+  const bucketName = getBucketName();
+  let keyMarker: string | undefined;
+  let versionIdMarker: string | undefined;
+
+  do {
+    const page: ListObjectVersionsCommandOutput = await s3.send(
+      new ListObjectVersionsCommand({
+        Bucket: bucketName,
+        Prefix: prefix,
+        KeyMarker: keyMarker,
+        VersionIdMarker: versionIdMarker,
+      }),
+    );
+    await Promise.all(
+      [...(page.Versions ?? []), ...(page.DeleteMarkers ?? [])]
+        .filter(({ Key }) => onlyKey === undefined || Key === onlyKey)
+        .map(({ Key, VersionId }) =>
+          s3.send(
+            new DeleteObjectCommand({ Bucket: bucketName, Key, VersionId }),
+          ),
+        ),
+    );
+    keyMarker = page.NextKeyMarker;
+    versionIdMarker = page.NextVersionIdMarker;
+  } while (keyMarker);
+}
+
 // Delete file from S3
 export async function deleteFile(key: string): Promise<void> {
+  if (keepsDeletedFiles()) {
+    try {
+      return await deleteVersions(key, key);
+    } catch (error) {
+      logError("Error deleting file from S3", error);
+      throw error;
+    }
+  }
+
   const s3 = getS3Client();
   const bucketName = getBucketName();
 
@@ -238,6 +299,16 @@ export async function deleteFile(key: string): Promise<void> {
 
 // Delete all of a user's files, including any with no document record
 export async function deleteUserFiles(userId: string): Promise<void> {
+  if (keepsDeletedFiles()) {
+    try {
+      // The slash keeps "user_1" from matching "user_10"
+      return await deleteVersions(`${userId}/`);
+    } catch (error) {
+      logError("Error deleting user files", error);
+      throw error;
+    }
+  }
+
   const s3 = getS3Client();
   let continuationToken: string | undefined;
 
