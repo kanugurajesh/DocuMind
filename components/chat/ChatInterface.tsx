@@ -1,36 +1,30 @@
 "use client";
 
-import {
-  FileSearch,
-  ListTree,
-  Loader2,
-  Upload,
-  Users,
-  Waypoints,
-} from "lucide-react";
 import Link from "next/link";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { Reading } from "@/components/brand/reading";
 import { SampleDocumentsButton } from "@/components/documents/SampleDocumentsButton";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { SAMPLE_FILES, SAMPLE_QUESTION } from "@/lib/sample-documents";
-import { isBeingProcessed } from "@/lib/utils";
-import type { ChatInterfaceProps, Document, SearchResult } from "@/types";
+import { cn, isBeingProcessed } from "@/lib/utils";
+import type { ChatInterfaceProps, Document, OpenSource } from "@/types";
 import { ChatInput } from "./ChatInput";
 import { ChatMessage } from "./ChatMessage";
-import { SourceDialog } from "./SourceDialog";
+import { SourcePassage } from "./SourcePassage";
 
 export function ChatInterface({
   onMessageSend,
   onRetry,
+  onClear,
   messages,
   documents,
   onSamplesDone,
   loading = false,
 }: ChatInterfaceProps) {
-  const [openSource, setOpenSource] = useState<SearchResult | null>(null);
+  const [openSource, setOpenSource] = useState<OpenSource | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const followRef = useRef(true);
+  const empty = messages.length === 0;
 
   // Follow the answer as it is written, unless the reader has scrolled up
   const handleScroll = () => {
@@ -54,45 +48,63 @@ export function ChatInterface({
     onMessageSend(message, docIds);
   };
 
-  return (
-    <Card className="flex flex-col h-full card-index overflow-hidden">
-      <div
-        ref={listRef}
-        onScroll={handleScroll}
-        className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-6 space-y-6 custom-scrollbar"
-      >
-        {messages.length === 0 ? (
-          <EmptyChat
-            documents={documents}
-            onAsk={handleSend}
-            onSamplesDone={onSamplesDone}
-          />
-        ) : (
-          messages.map((message) => (
-            <ChatMessage
-              key={message.id}
-              message={message}
-              onSourceClick={setOpenSource}
-              onRetry={message.status === "error" ? onRetry : undefined}
-            />
-          ))
-        )}
-      </div>
+  const handleClear = () => {
+    setOpenSource(null);
+    onClear();
+  };
 
-      <div className="border-t border-border bg-secondary/30 p-3">
+  const closeSource = useCallback(() => setOpenSource(null), []);
+
+  return (
+    // Fills the space under the 4rem header, so the input stays in view
+    <div
+      className={cn(
+        "mx-auto grid h-[calc(100dvh-4rem)] w-full max-w-screen-2xl px-4 sm:px-6",
+        !empty && "lg:grid-cols-[minmax(0,1fr)_minmax(20rem,28rem)] lg:gap-12",
+      )}
+    >
+      <div className="mx-auto flex h-full min-h-0 w-full max-w-3xl flex-col">
+        <h1 className="sr-only">Ask your documents</h1>
+        <div
+          ref={listRef}
+          onScroll={handleScroll}
+          className="-mx-4 min-h-0 flex-1 overflow-y-auto px-4 py-8"
+        >
+          {empty ? (
+            <EmptyChat
+              documents={documents}
+              onAsk={handleSend}
+              onSamplesDone={onSamplesDone}
+            />
+          ) : (
+            <div className="space-y-6">
+              {messages.map((message) => (
+                <ChatMessage
+                  key={message.id}
+                  message={message}
+                  onSourceClick={setOpenSource}
+                  openSource={
+                    openSource?.messageId === message.id ? openSource : null
+                  }
+                  onRetry={message.status === "error" ? onRetry : undefined}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+
         <ChatInput
           onSend={handleSend}
+          onClear={empty ? undefined : handleClear}
           disabled={loading}
           placeholder={
-            messages.length === 0
-              ? "Ask about your documents…"
-              : "Ask another question…"
+            empty ? "Ask about your documents" : "Ask another question"
           }
         />
       </div>
 
-      <SourceDialog source={openSource} onClose={() => setOpenSource(null)} />
-    </Card>
+      {!empty && <SourcePassage open={openSource} onClose={closeSource} />}
+    </div>
   );
 }
 
@@ -115,17 +127,20 @@ function EmptyChat({ documents, onAsk, onSamplesDone }: EmptyChatProps) {
     )
   ) {
     return (
-      <div className="text-center py-10 sm:py-16" aria-live="polite">
-        <Loader2 className="h-6 w-6 mx-auto mb-5 animate-spin text-muted-foreground" />
-        <h2 className="font-display text-2xl font-semibold mb-3">
+      <div className="enter py-8 sm:py-16" aria-live="polite">
+        <h2 className="mb-4 text-3xl font-bold sm:text-4xl">
           Reading your documents
         </h2>
-        <p className="text-muted-foreground mb-6 max-w-md mx-auto text-balance">
-          {ready.length} of {documents.length} ready. Suggested questions will
-          appear here when it's done.
+        <Reading
+          className="mb-4 text-lg"
+          label={`${ready.length} of ${documents.length} ready`}
+        />
+        <p className="mb-6 max-w-lg text-lg text-muted-foreground">
+          Questions you could ask will appear here. This usually takes under a
+          minute.
         </p>
         <Button variant="outline" asChild>
-          <Link href="/dashboard">See progress</Link>
+          <Link href="/dashboard">See your documents</Link>
         </Button>
       </div>
     );
@@ -133,20 +148,17 @@ function EmptyChat({ documents, onAsk, onSamplesDone }: EmptyChatProps) {
 
   if (ready.length === 0) {
     return (
-      <div className="text-center py-10 sm:py-16">
-        <h2 className="font-display text-2xl font-semibold mb-3">
+      <div className="enter py-8 sm:py-16">
+        <h2 className="mb-3 text-3xl font-bold sm:text-4xl">
           Add a document first
         </h2>
-        <p className="text-muted-foreground mb-6 max-w-md mx-auto text-balance">
+        <p className="mb-6 max-w-lg text-lg text-muted-foreground">
           Upload a PDF, Word or text file, or try it with four short made-up
           ones.
         </p>
-        <div className="flex flex-wrap justify-center gap-3">
+        <div className="flex flex-wrap gap-3">
           <Button asChild>
-            <Link href="/dashboard">
-              <Upload />
-              Go to uploads
-            </Link>
+            <Link href="/dashboard">Add a document</Link>
           </Button>
           <SampleDocumentsButton onDone={onSamplesDone} />
         </div>
@@ -158,46 +170,38 @@ function EmptyChat({ documents, onAsk, onSamplesDone }: EmptyChatProps) {
   const hasSamples = SAMPLE_FILES.every((name) =>
     ready.some((doc) => doc.originalName === name),
   );
-  const suggestions = [
-    ...(hasSamples ? [{ icon: Waypoints, question: SAMPLE_QUESTION }] : []),
+  const suggestions: Array<{ question: string; docIds?: string[] }> = [
+    ...(hasSamples ? [{ question: SAMPLE_QUESTION }] : []),
     {
-      icon: FileSearch,
       question: `Summarize the key points of ${latest.originalName}`,
       docIds: [latest.docId],
     },
-    {
-      icon: Users,
-      question: "Which people and organizations are mentioned, and why?",
-    },
-    {
-      icon: ListTree,
-      question: "What are the main topics in my documents?",
-    },
+    { question: "Which people and organizations are mentioned, and why?" },
+    { question: "What are the main topics in my documents?" },
   ].slice(0, 3);
 
   return (
-    <div className="max-w-lg mx-auto py-6 sm:py-12">
-      <h2 className="font-display text-2xl font-semibold mb-3">
+    <div className="enter py-8 sm:py-16">
+      <h2 className="mb-3 text-4xl font-bold sm:text-5xl">
         What do you want to know?
       </h2>
-      <p className="text-muted-foreground mb-8">
-        Answers come only from your documents, and every source can be opened at
-        the exact passage.
+      <p className="mb-10 max-w-xl text-lg text-muted-foreground">
+        Answers come only from your documents, and each one shows the passages
+        it rests on.
       </p>
-      <p className="catalog-number mb-3">TRY ASKING</p>
-      <div className="space-y-3">
-        {suggestions.map(({ icon: Icon, question, docIds }) => (
-          <button
-            key={question}
-            type="button"
-            onClick={() => onAsk(question, docIds)}
-            className="flex w-full items-start gap-3 border border-border bg-background p-4 text-left text-sm cursor-pointer hover:border-ledger focus-ring-enhanced transition-colors"
-          >
-            <Icon className="h-4 w-4 icon-blue mt-0.5 shrink-0" />
-            <span className="min-w-0 break-words">{question}</span>
-          </button>
+      <ul className="page divide-y divide-border">
+        {suggestions.map(({ question, docIds }) => (
+          <li key={question}>
+            <button
+              type="button"
+              onClick={() => onAsk(question, docIds)}
+              className="w-full break-words px-5 py-4 text-left text-lg font-medium transition-colors hover:bg-marker-1 sm:px-6"
+            >
+              {question}
+            </button>
+          </li>
         ))}
-      </div>
+      </ul>
     </div>
   );
 }

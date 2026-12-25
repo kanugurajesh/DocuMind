@@ -1,8 +1,10 @@
+import { logError } from "../log";
 import {
   getEmbeddingClient,
   getEmbeddingModel,
   getEmbeddingProvider,
 } from "./client";
+import { recordEmbeddingUsage } from "./usage";
 
 type EmbeddingTask = "document" | "query";
 
@@ -25,9 +27,11 @@ async function embedBatch(
   task: EmbeddingTask,
 ): Promise<number[][]> {
   const expected = Number(process.env.EMBEDDING_DIMENSIONS) || undefined;
+  const model = getEmbeddingModel();
+  const input = texts.map((text) => withTaskPrefix(text, task));
   const response = await getEmbeddingClient().embeddings.create({
-    model: getEmbeddingModel(),
-    input: texts.map((text) => withTaskPrefix(text, task)),
+    model,
+    input,
     // The SDK otherwise asks for base64 and decodes whatever comes back, which
     // corrupts vectors from compatible servers that ignore the parameter
     encoding_format: "float",
@@ -36,6 +40,8 @@ async function embedBatch(
       ? { dimensions: expected }
       : {}),
   });
+
+  recordEmbeddingUsage(model, input, response.usage);
 
   const embeddings = response.data.map((item) => item.embedding);
   if (embeddings.length !== texts.length) {
@@ -46,7 +52,7 @@ async function embedBatch(
   const actual = embeddings[0]?.length;
   if (expected && actual !== expected) {
     throw new Error(
-      `${getEmbeddingModel()} returned ${actual}-dimension vectors but EMBEDDING_DIMENSIONS is ${expected}`,
+      `${model} returned ${actual}-dimension vectors but EMBEDDING_DIMENSIONS is ${expected}`,
     );
   }
   return embeddings;
@@ -61,7 +67,7 @@ export async function generateEmbedding(
     const [embedding] = await embedBatch([text], task);
     return embedding;
   } catch (error) {
-    console.error("Error generating embedding:", error);
+    logError("Error generating embedding", error);
     throw new Error("Failed to generate embedding", { cause: error });
   }
 }
@@ -89,7 +95,7 @@ export async function generateEmbeddings(
 
     return embeddings;
   } catch (error) {
-    console.error("Error generating embeddings:", error);
+    logError("Error generating embeddings", error);
     throw new Error("Failed to generate embeddings", { cause: error });
   }
 }

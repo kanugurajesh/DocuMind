@@ -11,6 +11,9 @@ export interface Document {
   fileType: string;
   processingStatus: "pending" | "processing" | "completed" | "failed";
   errorMessage?: string;
+  graphIncomplete?: boolean; // some entities could not be extracted
+  updatedAt?: Date;
+  runCheckedAt?: Date; // when its run was last seen to exist
   metadata?: {
     title?: string;
     author?: string;
@@ -107,6 +110,7 @@ export interface Relationship {
 export interface GraphData {
   nodes: Array<DocumentNode | ChunkNode | EntityNode | TopicNode>;
   edges: Relationship[];
+  documentCount?: number; // including those left out by the node limit
 }
 
 // Search Results

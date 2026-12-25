@@ -1,6 +1,7 @@
 import type { ChatResponse, SearchResult } from "@/types";
 import { getDocumentsCollection } from "../db/mongodb";
-import { searchVectors } from "../db/qdrant";
+import { searchVectors } from "../db/vectors";
+import { logError } from "../log";
 import { type AgentProgress, answerWithAgent } from "./agent";
 import { generateGroundedAnswer } from "./answer";
 import { getChatProvider } from "./client";
@@ -63,7 +64,7 @@ export async function generateChatResponse(
       confidence: llmResponse.confidence,
     };
   } catch (error) {
-    console.error("Error generating chat response:", error);
+    logError("Error generating chat response", error);
     throw new Error("Failed to generate response");
   }
 }
@@ -83,8 +84,7 @@ async function performSemanticSearch({
   docIds?: string[];
 }): Promise<SearchResult[]> {
   try {
-    // Search vectors in Qdrant
-    const qdrantResults = await searchVectors(
+    const matches = await searchVectors(
       queryEmbedding,
       userId,
       maxResults,
@@ -97,9 +97,9 @@ async function performSemanticSearch({
     const docMap = new Map();
 
     // Build document map for quick lookup
-    if (qdrantResults.length > 0) {
+    if (matches.length > 0) {
       const uniqueDocIds = [
-        ...new Set(qdrantResults.map((r) => r.payload?.docId).filter(Boolean)),
+        ...new Set(matches.map((r) => r.payload?.docId).filter(Boolean)),
       ];
 
       const documents = await documentsCollection
@@ -118,7 +118,7 @@ async function performSemanticSearch({
     }
 
     // Transform results to SearchResult format
-    const searchResults = qdrantResults.flatMap((result, index) => {
+    const searchResults = matches.flatMap((result, index) => {
       const payload = result.payload || {};
       const docInfo = docMap.get(payload.docId);
       // No record means the document was deleted, so its text must not be used
@@ -215,12 +215,13 @@ async function generateAnswerWithContext(
 
     return { answer, confidence: calculateConfidence(answer, searchResults) };
   } catch (error) {
-    console.error("Error generating answer with context:", error);
+    logError("Error generating answer with context", error);
     throw error;
   }
 }
 
-// Search documents without generating a chat response
+// Search documents without generating a chat response. Throws on an outage, so
+// that it can't look like "no results".
 export async function performDocumentSearch({
   query,
   userId,
@@ -234,20 +235,15 @@ export async function performDocumentSearch({
   minScore?: number;
   docIds?: string[];
 }): Promise<SearchResult[]> {
-  try {
-    const queryEmbedding = await generateQueryEmbedding(query);
+  const queryEmbedding = await generateQueryEmbedding(query);
 
-    return await performSemanticSearch({
-      queryEmbedding,
-      userId,
-      maxResults,
-      minScore,
-      docIds,
-    });
-  } catch (error) {
-    console.error("Error performing document search:", error);
-    return [];
-  }
+  return performSemanticSearch({
+    queryEmbedding,
+    userId,
+    maxResults,
+    minScore,
+    docIds,
+  });
 }
 
 export default {

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { deleteAccount } from "@/lib/account";
 import { auth } from "@/lib/auth";
+import { logError } from "@/lib/log";
 
 // DELETE /api/account - Delete the signed-in user's account and all their data
 export async function DELETE() {
@@ -16,7 +17,7 @@ export async function DELETE() {
     await deleteAccount(userId);
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("Error deleting account:", error);
+    logError("Error deleting account", error);
     return NextResponse.json(
       {
         success: false,

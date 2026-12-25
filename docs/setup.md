@@ -47,8 +47,6 @@ NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_your_key
 CLERK_SECRET_KEY=sk_test_your_key
 NEXT_PUBLIC_CLERK_SIGN_IN_URL=/sign-in
 NEXT_PUBLIC_CLERK_SIGN_UP_URL=/sign-up
-NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL=/dashboard
-NEXT_PUBLIC_CLERK_AFTER_SIGN_UP_URL=/dashboard
 
 # MongoDB Configuration
 # Mode: "local" (Docker Desktop, mongodb://localhost:27017/documind) | "cloud" (uses MONGODB_URI)
@@ -56,6 +54,10 @@ MONGODB_MODE=local
 MONGODB_LOCAL_URI=mongodb://localhost:27017/documind
 MONGODB_URI=mongodb+srv://user:password@your-cluster.mongodb.net/documind
 MONGODB_DB_NAME=documind
+
+# Where chunk text and vectors are kept: "qdrant" | "atlas" (in the MongoDB
+# above, which must then be Atlas; the QDRANT_* settings are ignored)
+VECTOR_STORE=qdrant
 
 # Qdrant Vector Database
 # Mode: "local" (Docker Desktop, http://localhost:6333) | "cloud" (uses QDRANT_URL + QDRANT_API_KEY)
@@ -72,14 +74,17 @@ NEO4J_USERNAME=neo4j
 NEO4J_PASSWORD=your_neo4j_password
 
 # File Storage
-# Mode: "local" (Docker Desktop MinIO, http://localhost:9000) | "cloud" (uses AWS S3)
+# Mode: "local" (Docker Desktop MinIO, http://localhost:9000) | "cloud" (AWS S3 or Backblaze B2)
 STORAGE_MODE=local
 STORAGE_LOCAL_ENDPOINT=http://localhost:9000
 STORAGE_LOCAL_ACCESS_KEY=minioadmin
 STORAGE_LOCAL_SECRET_KEY=minioadmin
 STORAGE_LOCAL_BUCKET_NAME=documind
 
-# AWS S3 Storage (used when STORAGE_MODE=cloud)
+# AWS S3 or Backblaze B2 (used when STORAGE_MODE=cloud)
+# For B2, also set AWS_S3_ENDPOINT, use the region in that address, and use a B2
+# application key (not the master key) as the access key. Leave it out for AWS.
+# AWS_S3_ENDPOINT=https://s3.us-east-005.backblazeb2.com
 AWS_REGION=us-east-1
 AWS_ACCESS_KEY_ID=your_aws_access_key_id
 AWS_SECRET_ACCESS_KEY=your_aws_secret_access_key
@@ -102,20 +107,24 @@ GEMINI_API_KEY=your_gemini_api_key
 GEMINI_MODEL=gemini-3.5-flash-lite
 GEMINI_EMBEDDING_MODEL=gemini-embedding-001
 
-# Application Configuration
-NEXT_PUBLIC_APP_URL=http://localhost:3000
-MAX_FILE_SIZE_MB=4.5
-MAX_CHUNK_SIZE=150
-
-# Limits per user
-MAX_DOCUMENTS_PER_USER=50
-MAX_STORAGE_MB_PER_USER=100
-MAX_QUESTIONS_PER_DAY=50
-
 # Must match the active embedding model's output size.
 # Ollama nomic-embed-text = 768
 # Gemini gemini-embedding-001 = 768 (requested at whatever size is set here)
+# Changing this later does NOT resize what is stored: delete the Qdrant collection
+# (or "document_chunks" in Atlas) and upload the documents again.
 EMBEDDING_DIMENSIONS=768
+
+# Application Configuration
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+# Largest upload. Vercel refuses requests over 4.5 MB
+MAX_FILE_SIZE_MB=4.5
+# Words per chunk. Chosen by measurement: see eval/README.md before changing it
+MAX_CHUNK_SIZE=150
+
+# Limits per user. The daily limit resets at midnight UTC
+MAX_DOCUMENTS_PER_USER=50
+MAX_STORAGE_MB_PER_USER=100
+MAX_QUESTIONS_PER_DAY=50
 ```
 
 ## Services
@@ -165,6 +174,8 @@ curl http://localhost:6333/healthz
 
 **Cloud (Qdrant Cloud):**
 
+Qdrant asks for a credit card even for a free cluster. Without one, use [Atlas Vector Search](#atlas-vector-search-instead-of-qdrant-cloud).
+
 1. Create a free cluster at [cloud.qdrant.io](https://cloud.qdrant.io)
 2. Copy the cluster URL and API key
 
@@ -174,6 +185,23 @@ QDRANT_MODE=cloud
 QDRANT_URL=https://your-instance.cloud.qdrant.io:6333
 QDRANT_API_KEY=your_qdrant_api_key
 ```
+
+### Atlas Vector Search, instead of Qdrant Cloud
+
+MongoDB Atlas can hold the chunk text and vectors too, so an online setup needs one service less. Qdrant stays the default and the simplest choice for development.
+
+Set in `.env.local`:
+```env
+MONGODB_MODE=cloud
+MONGODB_URI=mongodb+srv://user:password@your-cluster.mongodb.net/documind
+VECTOR_STORE=atlas
+```
+Then run `npm run db:init`, which creates the `document_chunks` collection and its search index, `chunk_vectors`. Building the index can take a minute or two.
+
+- **It needs Atlas.** The plain MongoDB container can't search vectors. To try it locally, run `npm run docker:atlas`, which starts MongoDB's Atlas Local image on port 27018, and set `MONGODB_MODE=local` and `MONGODB_LOCAL_URI=mongodb://localhost:27018/documind?directConnection=true`. That container has no volume, so removing it deletes its data.
+- **Free clusters hold 0.5 GB,** shared with the app's other data. See [Production notes](#production-notes) for how much fits.
+- **Switching stores doesn't move the vectors.** Upload the documents again.
+- Search compares the question with every chunk of the user, so results are the same as an exact search.
 
 ### Neo4j — Local or Cloud
 
@@ -241,6 +269,23 @@ AWS_ACCESS_KEY_ID=your_aws_access_key_id
 AWS_SECRET_ACCESS_KEY=your_aws_secret_access_key
 AWS_S3_BUCKET_NAME=your-bucket-name
 ```
+
+**Cloud (Backblaze B2):**
+
+1. Create a private bucket in your B2 account, without Object Lock, which would stop files from being deleted. Its endpoint is shown with the bucket, such as `s3.us-east-005.backblazeb2.com`
+2. Create an application key with read and write access to that bucket, and allow it to list all bucket names. The master key doesn't work with B2's S3-compatible API
+
+Set in `.env.local`, with the region from the endpoint:
+```env
+STORAGE_MODE=cloud
+AWS_S3_ENDPOINT=https://s3.us-east-005.backblazeb2.com
+AWS_REGION=us-east-005
+AWS_ACCESS_KEY_ID=your_b2_key_id
+AWS_SECRET_ACCESS_KEY=your_b2_application_key
+AWS_S3_BUCKET_NAME=your-bucket-name
+```
+
+B2 keeps old versions of files, so with `AWS_S3_ENDPOINT` set the app deletes every version of a file. Leave it unset for AWS S3. Files aren't moved when you switch: copy them to the new bucket under the same keys, or upload the documents again.
 
 ### AI Provider — Local or Cloud
 
@@ -322,7 +367,7 @@ To switch MongoDB, Qdrant, Neo4j, file storage, the AI provider, or authenticati
 | `MONGODB_MODE` | Docker Desktop (`mongodb://localhost:27017`) | MongoDB Atlas (`MONGODB_URI`) |
 | `QDRANT_MODE` | Docker Desktop (`http://localhost:6333`) | Qdrant Cloud (`QDRANT_URL` + `QDRANT_API_KEY`) |
 | `NEO4J_MODE` | Docker Desktop (`bolt://localhost:7687`) | Neo4j Aura (`NEO4J_URI` + credentials) |
-| `STORAGE_MODE` | Docker Desktop MinIO (`http://localhost:9000`) | AWS S3 (`AWS_S3_BUCKET_NAME` + credentials) |
+| `STORAGE_MODE` | Docker Desktop MinIO (`http://localhost:9000`) | AWS S3, or Backblaze B2 with `AWS_S3_ENDPOINT` (`AWS_S3_BUCKET_NAME` + credentials) |
 | `AI_MODE` | Docker Desktop Ollama (`http://localhost:11434`) | Gemini (`GEMINI_API_KEY`) |
 | `AUTH_MODE` (+ `NEXT_PUBLIC_AUTH_MODE`) | Self-hosted Auth.js (`AUTH_SECRET`, no container) | Clerk (`CLERK_SECRET_KEY` + publishable key) |
 
@@ -339,7 +384,14 @@ The default for all six is `cloud` when the variable is unset in code — the sh
 - Uploads are limited to 4.5 MB because Vercel refuses larger requests. On another host, raise `MAX_FILE_SIZE_MB` and `maxSizeKB` in `components/documents/DocumentUpload.tsx` together.
 - Daily and storage limits per user are the `MAX_*_PER_USER` and `MAX_QUESTIONS_PER_DAY` variables. The hourly and per-minute limits are in `lib/limits.ts`. The daily limit resets at midnight UTC.
 - Set a spending limit or budget alert on the Gemini account too, since the app only limits each user, not the total.
-- Documents are processed inside the web app after the upload response is sent, so the host must allow long-running requests. See the README's [limitations](../README.md#limitations).
+- Before the first start, and after each update, run `npm run db:init` with the production settings. It creates the database indexes, the Qdrant collection and the Neo4j constraints, and checks that the storage bucket exists. Repeating it is safe.
+- Point your uptime monitor at `/api/health`. It answers 200 when the app can reach MongoDB, Qdrant, Neo4j and file storage, and 503 when it can't. The reason is only in the server's logs. It doesn't check the AI provider.
+- Run `npm run usage` with the production settings to see the AI tokens and estimated cost per user and per task, by default for the last 30 days (`-- --days=7` for another period). Embedding tokens are estimated, since Gemini doesn't report them, and prices are in `lib/ai/prices.ts`. Records are deleted after 400 days, or with the account.
+- In production the server logs one JSON object per line, with `level`, `time`, `message` and IDs or counts. Set an alert on `"level":"error"`. Logs never hold document text or questions.
+- With `VECTOR_STORE=atlas` on a free Atlas cluster, storage runs out first: a chunk of 150 words takes about 4 to 5 KB, so 0.5 GB holds at most around 100,000 chunks for all users together. Lower `MAX_DOCUMENTS_PER_USER` and `MAX_STORAGE_MB_PER_USER` to match, and watch the storage chart in Atlas.
+- `docker-compose.yml` is for development. Its passwords are public, so its ports only accept connections from the same machine.
+- The security headers, in `lib/security-headers.ts`, are fixed when the app is built. Rebuild after changing `NEXT_PUBLIC_AUTH_MODE` or the Clerk publishable key.
+- Documents are processed inside the web app after the upload response is sent, so the host must allow long-running requests. Processing carries on after a restart.
 
 ## Troubleshooting
 
@@ -390,6 +442,12 @@ npm run vectors:orphans              # list them
 npm run vectors:orphans -- --delete  # remove them
 ```
 
+### Atlas Vector Search Errors
+
+1. **"The Atlas vector index isn't ready"** — run `npm run db:init` and wait for it to finish. `/api/health` answers 503 until then.
+2. **An error about `$vectorSearch`, `listSearchIndexes` or search not being enabled** — the app is connected to a plain MongoDB server. Use Atlas, or `npm run docker:atlas`.
+3. **"The Atlas vector index holds N-dimension vectors"** — the embedding size changed. Delete the `document_chunks` collection, run `npm run db:init` and upload the documents again.
+
 ### Neo4j Connection Errors
 
 If you encounter connection errors with Neo4j:
@@ -412,7 +470,7 @@ If uploads or downloads fail with connection or credential errors:
    npm run docker:up
    ```
 2. **Verify the container is healthy** — open `http://localhost:9001` in your browser (login: `minioadmin` / `minioadmin`)
-3. **Cloud mode issues** — check that `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_S3_BUCKET_NAME` are correct and the IAM user has read/write access to the bucket
+3. **Cloud mode issues** — check that `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_S3_BUCKET_NAME` are correct and the IAM user or B2 application key has read/write access to the bucket. For B2, `AWS_S3_ENDPOINT` must start with `https://` and contain the same region as `AWS_REGION`
 4. **After changing `STORAGE_MODE`**, restart the dev server — the client is initialized once per process
 
 ### AI Provider Errors

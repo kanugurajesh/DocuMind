@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { type NextRequest, NextResponse } from "next/server";
 import { getUsersCollection } from "@/lib/db/mongodb";
 import { getClientIp, limitRequests } from "@/lib/limits";
+import { logError } from "@/lib/log";
 import type { ErrorResponse } from "@/types";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -55,9 +56,8 @@ export async function POST(request: NextRequest) {
     if (limited) return limited;
 
     const usersCollection = await getUsersCollection();
-    // Idempotent — cheap no-op once the index already exists. ensureIndexes()
-    // in lib/db/init.ts isn't wired up to run automatically, so this is the
-    // only place this index is guaranteed to get created.
+    // Two accounts must never share an email, even if `npm run db:init` was
+    // not run. Does nothing once the index exists.
     await usersCollection.createIndex({ email: 1 }, { unique: true });
 
     const passwordHash = await bcrypt.hash(password, 10);
@@ -83,7 +83,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    console.error("Error registering local user:", error);
+    logError("Error registering local user", error);
     return NextResponse.json(
       { success: false, error: "Internal server error" } as ErrorResponse,
       { status: 500 },

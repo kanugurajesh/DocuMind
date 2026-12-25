@@ -1,10 +1,13 @@
-import { auth } from "@/lib/auth";
-import { after, type NextRequest, NextResponse } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
 import { v4 as uuidv4 } from "uuid";
 import { isAccountBeingDeleted } from "@/lib/account";
+import { auth } from "@/lib/auth";
 import { getDocumentsCollection } from "@/lib/db/mongodb";
 import { getQuotaError, limitRequests } from "@/lib/limits";
+import { logError } from "@/lib/log";
+import { startProcessing } from "@/lib/processing-runs";
 import { deleteFile, uploadFileBuffer } from "@/lib/storage/s3";
+import { getContentError } from "@/lib/upload-content";
 import type { Document } from "@/types";
 
 export async function POST(request: NextRequest) {
@@ -73,9 +76,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // The type above is only what the browser said
+    const fileBuffer = Buffer.from(await file.arrayBuffer());
+    const contentError = await getContentError(file.type, fileBuffer);
+    if (contentError) {
+      return NextResponse.json(
+        { success: false, error: contentError },
+        { status: 400 },
+      );
+    }
+
     // Generate unique document ID
     const docId = uuidv4();
-    const fileBuffer = Buffer.from(await file.arrayBuffer());
 
     // `filename` becomes the last segment of the storage key
     // (`${userId}/${docId}/${filename}`), so path separators and control
@@ -113,24 +125,27 @@ export async function POST(request: NextRequest) {
     const documentsCollection = await getDocumentsCollection();
     await documentsCollection.insertOne(document);
 
+    const discard = async () => {
+      await deleteFile(`${userId}/${docId}/${filename}`);
+      await documentsCollection.deleteOne({ docId, userId });
+    };
+
     // Checked after the insert: a deletion that starts later finds the record
     // and removes it, and one that started earlier is seen here
     if (await isAccountBeingDeleted(userId)) {
-      await deleteFile(`${userId}/${docId}/${filename}`);
-      await documentsCollection.deleteOne({ docId, userId });
+      await discard();
       return NextResponse.json(
         { success: false, error: "This account is being deleted" },
         { status: 403 },
       );
     }
 
-    // Run the processing pipeline after the response is sent. `after()` keeps
-    // the function alive until it finishes on serverless hosts (e.g. Vercel),
-    // where a bare setImmediate would be frozen or killed with the request.
-    after(async () => {
-      const { processDocument } = await import("@/lib/ai/pipeline");
-      await processDocument(docId, userId, filename, file.type);
-    });
+    try {
+      await startProcessing(docId, userId);
+    } catch (error) {
+      await discard(); // or it would stay "pending" for good
+      throw error;
+    }
 
     return NextResponse.json({
       success: true,
@@ -139,7 +154,7 @@ export async function POST(request: NextRequest) {
       message: "File uploaded successfully. Processing will begin shortly.",
     });
   } catch (error) {
-    console.error("Upload error:", error);
+    logError("Upload error", error);
     return NextResponse.json(
       {
         success: false,
@@ -148,16 +163,4 @@ export async function POST(request: NextRequest) {
       { status: 500 },
     );
   }
-}
-
-// Handle OPTIONS request for CORS
-export async function OPTIONS(_request: NextRequest) {
-  return new NextResponse(null, {
-    status: 200,
-    headers: {
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type, Authorization",
-    },
-  });
 }

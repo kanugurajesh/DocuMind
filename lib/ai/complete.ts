@@ -1,5 +1,6 @@
 import type { OpenAI } from "openai";
 import { getChatClient } from "./client";
+import { recordChatUsage } from "./usage";
 
 type Params = Omit<
   OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming,
@@ -23,6 +24,7 @@ export async function completeChat(
 ): Promise<Completion> {
   if (!onDraft) {
     const response = await getChatClient().chat.completions.create(params);
+    recordChatUsage(params.model, response.usage);
     return { message: response.choices[0]?.message, usage: response.usage };
   }
   const chunks = await getChatClient().chat.completions.create({
@@ -30,7 +32,9 @@ export async function completeChat(
     stream: true,
     stream_options: { include_usage: true },
   });
-  return collectChunks(chunks, onDraft);
+  const completion = await collectChunks(chunks, onDraft);
+  recordChatUsage(params.model, completion.usage);
+  return completion;
 }
 
 // Rebuild the message from its pieces. The SDK's own stream helper files tool

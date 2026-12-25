@@ -1,8 +1,10 @@
-import { auth } from "@/lib/auth";
 import { type NextRequest, NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
 import { getDocumentsCollection } from "@/lib/db/mongodb";
 import { deleteDocumentGraph } from "@/lib/db/neo4j";
-import { deleteVectorsByDocId } from "@/lib/db/qdrant";
+import { deleteVectorsByDocId } from "@/lib/db/vectors";
+import { logError } from "@/lib/log";
+import { failStoppedDocuments } from "@/lib/processing-runs";
 import { deleteFile } from "@/lib/storage/s3";
 
 // GET /api/documents - List user's documents
@@ -27,6 +29,11 @@ export async function GET(request: NextRequest) {
         ? Math.min(parsedLimit, 100)
         : 10;
     const skip = (page - 1) * limit;
+
+    // The list is still worth showing if this check fails
+    await failStoppedDocuments(userId).catch((error) =>
+      logError("Error checking for stopped documents", error),
+    );
 
     const documentsCollection = await getDocumentsCollection();
 
@@ -53,7 +60,7 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
-    console.error("Error fetching documents:", error);
+    logError("Error fetching documents", error);
     return NextResponse.json(
       { success: false, error: "Failed to fetch documents" },
       { status: 500 },
@@ -120,7 +127,7 @@ export async function DELETE(request: NextRequest) {
         message: "Document deleted successfully",
       });
     } catch (deleteError) {
-      console.error("Error during document deletion:", deleteError);
+      logError("Error during document deletion", deleteError);
 
       return NextResponse.json(
         {
@@ -131,7 +138,7 @@ export async function DELETE(request: NextRequest) {
       );
     }
   } catch (error) {
-    console.error("Error in delete document:", error);
+    logError("Error in delete document", error);
     return NextResponse.json(
       { success: false, error: "Internal server error" },
       { status: 500 },

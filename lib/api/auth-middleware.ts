@@ -1,6 +1,7 @@
-import { auth } from "@/lib/auth";
 import { type NextRequest, NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
 import type { ErrorResponse } from "@/types";
+import { logError } from "../log";
 
 export interface AuthContext {
   userId: string;
@@ -30,7 +31,7 @@ export function withAuth<T = any>(
 
       return handler({ userId, request });
     } catch (error) {
-      console.error("Authentication middleware error:", error);
+      logError("Authentication middleware error", error);
       return NextResponse.json(
         {
           success: false,

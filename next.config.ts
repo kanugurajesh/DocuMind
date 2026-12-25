@@ -1,7 +1,11 @@
 import type { NextConfig } from "next";
+import { withWorkflow } from "workflow/next";
+import { getSecurityHeaders } from "./lib/security-headers";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  async headers() {
+    return [{ source: "/(.*)", headers: getSecurityHeaders() }];
+  },
 };
 
-export default nextConfig;
+export default withWorkflow(nextConfig);

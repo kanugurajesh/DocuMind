@@ -1,86 +1,74 @@
 import { SignInButton, SignUpButton } from "@clerk/nextjs";
-import {
-  ArrowRight,
-  FileText,
-  Lock,
-  MessageSquare,
-  Network,
-  Timer,
-  Upload,
-} from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Button } from "@/components/ui/button";
+import { Logo } from "@/components/brand/logo";
+import { Connections } from "@/components/landing/connections";
+import { Demo } from "@/components/landing/demo";
+import { Button, type ButtonProps } from "@/components/ui/button";
 import { currentUser } from "@/lib/auth";
 
 const isLocalAuth = process.env.NEXT_PUBLIC_AUTH_MODE === "local";
+const REPOSITORY = "https://github.com/kanugurajesh/DocuMind";
 
-const shelf = [
+const steps = [
   {
-    no: "01",
-    icon: Upload,
-    title: "Smart Upload",
+    title: "Add your files",
     description:
-      "Drop in a PDF, Word doc, or text file. It's read, chunked, and indexed automatically — no manual tagging.",
+      "PDF, Word or plain text, up to 4.5 MB each. Documind reads them in the background and tells you when they're ready.",
   },
   {
-    no: "02",
-    icon: MessageSquare,
-    title: "AI Q&A",
+    title: "Ask in your own words",
     description:
-      "Ask a question in plain language. Get an answer with the exact passage and document it came from.",
+      "It searches by meaning, not by matching words. If the first search leaves a gap, it searches again with what it learned.",
   },
   {
-    no: "03",
-    icon: Network,
-    title: "Knowledge Graph",
+    title: "Check the passage",
     description:
-      "See how entities and ideas connect across every file you've filed, not just within one document.",
-  },
-  {
-    no: "04",
-    icon: Timer,
-    title: "Fast Retrieval",
-    description:
-      "Semantic search returns the right passage in milliseconds, however many documents are on file.",
-  },
-  {
-    no: "05",
-    icon: Lock,
-    title: "Private by Default",
-    description:
-      "Documents are encrypted at rest and scoped to your account. Run it self-hosted if you'd rather keep it that way.",
-  },
-  {
-    no: "06",
-    icon: FileText,
-    title: "Multi-Format",
-    description: "PDF, DOCX and plain text — filed the same way, searchable the same way.",
+      "Every number in an answer opens the text it came from. If your files don't cover a question, the answer says so.",
   },
 ];
 
-const processSteps = [
+const facts = [
   {
-    step: "01",
-    title: "Upload",
-    description: "Add a document to your collection.",
+    title: "Your files stay yours",
+    description:
+      "Other users can't search, open or see them. Files are private, and download links expire after 10 minutes.",
   },
   {
-    step: "02",
-    title: "Process",
-    description: "It's chunked, embedded, and indexed for search.",
+    title: "Deleting means deleting",
+    description:
+      "The file goes, and so do its passages and its place in the graph. Deleting your account removes everything.",
   },
   {
-    step: "03",
-    title: "Query",
-    description: "Ask a question the way you'd ask a colleague.",
-  },
-  {
-    step: "04",
-    title: "Discover",
-    description: "Read the cited answer, or trace it on the graph.",
+    title: "Who reads your text",
+    description:
+      "Google Gemini processes your documents and questions to answer them. Run Documind yourself with local models, and nothing leaves your machine.",
   },
 ];
+
+function SignUp({ children, ...props }: ButtonProps) {
+  return isLocalAuth ? (
+    <Button asChild {...props}>
+      <Link href="/sign-up">{children}</Link>
+    </Button>
+  ) : (
+    <SignUpButton mode="modal">
+      <Button {...props}>{children}</Button>
+    </SignUpButton>
+  );
+}
+
+function SignIn({ children, ...props }: ButtonProps) {
+  return isLocalAuth ? (
+    <Button asChild {...props}>
+      <Link href="/sign-in">{children}</Link>
+    </Button>
+  ) : (
+    <SignInButton mode="modal">
+      <Button {...props}>{children}</Button>
+    </SignInButton>
+  );
+}
 
 export default async function Home() {
   const user = await currentUser();
@@ -90,159 +78,109 @@ export default async function Home() {
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      {/* Hero — the page presented as a single large index card */}
-      <section className="px-4 pt-16 pb-20 md:pt-24 md:pb-28">
-        <div className="mx-auto max-w-4xl">
-          <div className="card-index px-6 py-10 sm:px-12 sm:py-14 animate-fadeIn">
-            <div className="flex items-center justify-between catalog-number mb-8">
-              <span>DOCUMIND — DOCUMENT INTELLIGENCE</span>
-              <span>NO. 000214</span>
-            </div>
-            <hr className="rule-ledger mb-8" />
+    <div className="overflow-x-clip">
+      <div className="bg-primary text-white [&_:focus-visible]:outline-white">
+        <header className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5 sm:px-8">
+          <Logo />
+          <SignIn variant="inverse">Sign in</SignIn>
+        </header>
 
-            <h1 className="font-display text-4xl sm:text-5xl md:text-6xl font-semibold leading-[1.05] text-foreground mb-6 text-balance">
-              Turn paper into an
-              <br />
-              answerable record.
-            </h1>
-
-            <p className="text-lg text-muted-foreground max-w-xl leading-relaxed mb-10">
-              Upload your documents. Documind reads, indexes, and cross-references
-              them, so you can ask a question in plain language and get an answer
-              with the receipt attached.
+        <main className="mx-auto max-w-7xl px-5 pb-20 pt-8 sm:px-8 lg:pb-28 lg:pt-12">
+          <h1 className="text-[clamp(2.5rem,8.2vw,7.25rem)] font-bold leading-[0.95] tracking-[-0.045em]">
+            <span className="block">Ask your documents.</span>
+            <span className="block">See where it says so.</span>
+          </h1>
+          <div className="mb-14 mt-8 flex flex-col items-start gap-6 lg:mb-16 lg:flex-row lg:items-center lg:gap-12">
+            <p className="max-w-xl text-pretty text-lg leading-relaxed text-white/90 sm:text-xl">
+              Documind answers questions about your files in plain language, and
+              marks the exact passages behind every answer.
             </p>
+            <SignUp variant="paper" size="lg">
+              Create a free account
+            </SignUp>
+          </div>
+          <Demo />
+        </main>
+      </div>
 
-            <div className="flex flex-col sm:flex-row gap-3 mb-8">
-              {isLocalAuth ? (
-                <>
-                  <Button asChild size="lg" className="text-base px-8">
-                    <Link href="/sign-up">
-                      Begin indexing
-                      <ArrowRight className="ml-1 h-4 w-4" />
-                    </Link>
-                  </Button>
-                  <Button asChild variant="outline" size="lg" className="text-base px-8">
-                    <Link href="/sign-in">Sign in</Link>
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <SignUpButton mode="modal">
-                    <Button size="lg" className="text-base px-8">
-                      Begin indexing
-                      <ArrowRight className="ml-1 h-4 w-4" />
-                    </Button>
-                  </SignUpButton>
-                  <SignInButton mode="modal">
-                    <Button variant="outline" size="lg" className="text-base px-8">
-                      Sign in
-                    </Button>
-                  </SignInButton>
-                </>
-              )}
-            </div>
+      <section className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:py-28">
+        <h2 className="mb-12 max-w-2xl text-3xl font-bold leading-tight sm:text-4xl">
+          From a pile of files to an answer you can check
+        </h2>
+        <ol className="grid gap-10 md:grid-cols-3 md:gap-12">
+          {steps.map(({ title, description }, index) => (
+            <li key={title}>
+              <h3 className="mb-2 text-xl font-bold">
+                {index + 1}. {title}
+              </h3>
+              <p className="max-w-prose leading-relaxed text-muted-foreground">
+                {description}
+              </p>
+            </li>
+          ))}
+        </ol>
+      </section>
 
-            <p className="catalog-number">
-              No credit card required · Free tier · Self-hosted or cloud
+      <section className="bg-card">
+        <div className="mx-auto grid max-w-7xl items-center gap-12 px-5 py-20 sm:px-8 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-20 lg:py-28">
+          <div>
+            <h2 className="mb-5 text-3xl font-bold leading-tight sm:text-4xl">
+              The same name turns up in more than one file
+            </h2>
+            <p className="max-w-prose text-lg leading-relaxed text-muted-foreground">
+              Documind notes the people, places and organizations in everything
+              you add, and draws how your files connect. Open the graph to find
+              links you didn't know to ask about.
             </p>
+          </div>
+          <div>
+            <Connections layout="wide" className="max-sm:hidden" />
+            <Connections layout="tall" className="mx-auto max-w-md sm:hidden" />
           </div>
         </div>
       </section>
 
-      {/* The shelf — what gets filed */}
-      <section className="px-4 py-20 border-t border-border bg-secondary/40">
-        <div className="mx-auto max-w-6xl">
-          <div className="max-w-2xl mb-14">
-            <p className="catalog-number mb-3">THE COLLECTION</p>
-            <h2 className="font-display text-3xl md:text-4xl font-semibold text-foreground mb-4 text-balance">
-              Everything a document needs on file
-            </h2>
-            <p className="text-lg text-muted-foreground leading-relaxed">
-              Six things happen to a file the moment it's uploaded — quietly,
-              and in this order.
-            </p>
-          </div>
-
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {shelf.map((item) => (
-              <div key={item.no} className="card-index p-6">
-                <div className="flex items-start justify-between mb-5">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-sm border border-border bg-background">
-                    <item.icon className="h-5 w-5 icon-blue" />
-                  </div>
-                  <span className="catalog-number">FIG. {item.no}</span>
-                </div>
-                <h3 className="font-display text-lg font-semibold text-foreground mb-2">
-                  {item.title}
-                </h3>
-                <p className="text-sm text-muted-foreground leading-relaxed">
-                  {item.description}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* How it works — a genuine four-step sequence, numbering earns its keep here */}
-      <section className="px-4 py-20 border-t border-border">
-        <div className="mx-auto max-w-6xl">
-          <div className="max-w-2xl mb-14">
-            <p className="catalog-number mb-3">THE PROCESS</p>
-            <h2 className="font-display text-3xl md:text-4xl font-semibold text-foreground text-balance">
-              Four steps, start to answer
-            </h2>
-          </div>
-
-          <div className="relative grid md:grid-cols-4 gap-8">
+      <section className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:py-28">
+        <h2 className="mb-10 text-3xl font-bold leading-tight sm:text-4xl">
+          What happens to your documents
+        </h2>
+        <dl className="border-t border-input">
+          {facts.map(({ title, description }) => (
             <div
-              className="hidden md:block absolute top-6 left-0 right-0 h-px bg-ledger/50"
-              aria-hidden
-            />
-            {processSteps.map((item) => (
-              <div key={item.step} className="relative">
-                <div className="relative z-10 mb-5 inline-flex h-12 w-12 items-center justify-center rounded-full border-2 border-ledger bg-background font-mono text-sm font-semibold text-foreground">
-                  {item.step}
-                </div>
-                <h3 className="font-display text-lg font-semibold text-foreground mb-2">
-                  {item.title}
-                </h3>
-                <p className="text-sm text-muted-foreground leading-relaxed">
-                  {item.description}
-                </p>
-              </div>
-            ))}
+              key={title}
+              className="grid gap-2 border-b border-input py-6 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-12"
+            >
+              <dt className="text-xl font-bold">{title}</dt>
+              <dd className="max-w-prose text-lg leading-relaxed text-muted-foreground">
+                {description}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      <section className="bg-primary text-white [&_:focus-visible]:outline-white">
+        <div className="mx-auto flex max-w-7xl flex-col items-start gap-8 px-5 py-20 sm:px-8 lg:flex-row lg:items-center lg:justify-between lg:py-24">
+          <div>
+            <h2 className="mb-3 text-3xl font-bold leading-tight sm:text-5xl">
+              Ask your first question
+            </h2>
+            <p className="text-lg text-white/90">
+              No files to hand? Start with the four sample documents.
+            </p>
           </div>
+          <SignUp variant="paper" size="lg">
+            Create a free account
+          </SignUp>
         </div>
       </section>
 
-      {/* Closing — a stamp on the way out */}
-      <section className="px-4 py-24 border-t border-border bg-secondary/40">
-        <div className="mx-auto max-w-3xl text-center">
-          <h2 className="font-display text-3xl md:text-4xl font-semibold text-foreground mb-4 text-balance">
-            Your documents are waiting to be asked something.
-          </h2>
-          <p className="text-lg text-muted-foreground mb-10 max-w-xl mx-auto">
-            Open a free account and file your first document in under a minute.
-          </p>
-          {isLocalAuth ? (
-            <Button asChild size="lg" className="text-base px-8">
-              <Link href="/sign-up">
-                Start your file
-                <ArrowRight className="ml-1 h-4 w-4" />
-              </Link>
-            </Button>
-          ) : (
-            <SignUpButton mode="modal">
-              <Button size="lg" className="text-base px-8">
-                Start your file
-                <ArrowRight className="ml-1 h-4 w-4" />
-              </Button>
-            </SignUpButton>
-          )}
-        </div>
-      </section>
+      <footer className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-8 sm:px-8">
+        <Logo className="text-base" />
+        <a href={REPOSITORY} className="link py-2">
+          Source code on GitHub
+        </a>
+      </footer>
     </div>
   );
 }

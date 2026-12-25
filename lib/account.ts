@@ -1,10 +1,11 @@
+import { deleteUserUsage } from "./ai-usage";
 import { deleteLogin } from "./auth";
 import {
   getAccountDeletionsCollection,
   getDocumentsCollection,
 } from "./db/mongodb";
 import { deleteUserGraph } from "./db/neo4j";
-import { deleteUserVectors } from "./db/qdrant";
+import { deleteUserVectors } from "./db/vectors";
 import { deleteUserFiles } from "./storage/s3";
 
 // Longer than any request or session token still in use can last
@@ -35,6 +36,7 @@ export async function deleteAccount(userId: string): Promise<void> {
     await deleteUserVectors(userId);
     await Promise.all([deleteUserFiles(userId), deleteUserGraph(userId)]);
     await documents.deleteMany({ userId });
+    await deleteUserUsage(userId);
 
     await deleteLogin(userId);
   } catch (error) {

@@ -1,4 +1,5 @@
 import mammoth from "mammoth";
+import { logError } from "../log";
 import { downloadFile } from "../storage/s3";
 
 export interface ExtractedContent {
@@ -34,7 +35,7 @@ export async function extractTextFromFile(
         throw new Error(`Unsupported file type: ${fileType}`);
     }
   } catch (error) {
-    console.error("Error extracting text from file:", error);
+    logError("Error extracting text from file", error);
     throw error;
   }
 }
@@ -86,7 +87,7 @@ export async function extractTextFromPDF(
       await pdf.destroy();
     }
   } catch (error) {
-    console.error("Error parsing PDF:", error);
+    logError("Error parsing PDF", error);
     throw new Error(
       `Failed to extract text from PDF: ${error instanceof Error ? error.message : "Unknown error"}`,
     );
@@ -108,7 +109,7 @@ async function extractTextFromWord(buffer: Buffer): Promise<ExtractedContent> {
       },
     };
   } catch (error) {
-    console.error("Error parsing Word document:", error);
+    logError("Error parsing Word document", error);
     throw new Error("Failed to extract text from Word document");
   }
 }

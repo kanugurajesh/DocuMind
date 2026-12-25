@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - run: cp .env.example .env.local
+      # Real databases, for the tests that keep users apart. No test needs
+      # Ollama, whose image is several GB.
+      - run: npm run docker:up
+        env:
+          AI_MODE: cloud
+      - run: npm run docker:atlas
+      - name: Wait for the databases and prepare them
+        run: timeout 120 sh -c 'until npm run db:init; do sleep 3; done'
+      - run: npm test
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - run: cp .env.example .env.local
+      - run: npm run build
+
+  # Older files don't pass yet, so only the ones a pull request changes are
+  # checked
+  lint:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --legacy-peer-deps
+      - run: npx biome ci --changed --since="origin/$BASE" --no-errors-on-unmatched
+        env:
+          BASE: ${{ github.base_ref }}

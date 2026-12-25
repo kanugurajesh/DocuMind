@@ -1,7 +1,9 @@
-import { auth } from "@/lib/auth";
 import { type NextRequest, NextResponse } from "next/server";
 import { processTopicModeling } from "@/lib/ai/topic-modeling";
+import { trackUsage } from "@/lib/ai-usage";
+import { auth } from "@/lib/auth";
 import { limitRequests } from "@/lib/limits";
+import { logError } from "@/lib/log";
 
 // POST /api/graph/topics - Trigger topic modeling for user documents
 export async function POST(_request: NextRequest) {
@@ -18,18 +20,18 @@ export async function POST(_request: NextRequest) {
     if (limited) return limited;
 
     // Trigger topic modeling process
-    await processTopicModeling(userId);
+    await trackUsage(userId, "topics", () => processTopicModeling(userId));
 
     return NextResponse.json({
       success: true,
       message: "Topic modeling completed successfully",
     });
   } catch (error) {
-    console.error("Topic modeling error:", error);
+    logError("Topic modeling error", error);
     return NextResponse.json(
       {
         success: false,
-        error: error instanceof Error ? error.message : "Internal server error",
+        error: "Failed to extract topics. Please try again.",
       },
       { status: 500 },
     );

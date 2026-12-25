@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { generateChatResponse } from "@/lib/ai/chat";
+import { trackUsage } from "@/lib/ai-usage";
 import { validateUserAccess, withAuth } from "@/lib/api/auth-middleware";
 import {
   createForbiddenError,
@@ -53,10 +54,12 @@ export const POST = withAuth(async ({ userId, request }) => {
           controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
         };
         try {
-          const response = await generateChatResponse(context, {
-            onSearch: (query) => send({ type: "search", query }),
-            onDraft: (text) => send({ type: "draft", text }),
-          });
+          const response = await trackUsage(userId, "chat", () =>
+            generateChatResponse(context, {
+              onSearch: (query) => send({ type: "search", query }),
+              onDraft: (text) => send({ type: "draft", text }),
+            }),
+          );
           send({ type: "done", response });
         } catch {
           // Already logged. The status line has been sent, so say it in-band.

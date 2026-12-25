@@ -1,12 +1,13 @@
+import { type NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/db/mongodb";
+import { logError } from "@/lib/log";
 import { getFileDownloadUrl } from "@/lib/storage/s3";
 import type { Document } from "@/types";
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: Promise<{ docId: string }> }
+  { params }: { params: Promise<{ docId: string }> },
 ) {
   try {
     const { userId } = await auth();
@@ -24,7 +25,10 @@ export async function GET(
       .findOne({ docId, userId });
 
     if (!document) {
-      return NextResponse.json({ error: "Document not found" }, { status: 404 });
+      return NextResponse.json(
+        { error: "Document not found" },
+        { status: 404 },
+      );
     }
 
     // Storage key is always `${userId}/${docId}/${filename}` regardless of
@@ -40,14 +44,13 @@ export async function GET(
       downloadUrl,
       filename: document.originalName,
       fileSize: document.fileSize,
-      contentType: document.fileType
+      contentType: document.fileType,
     });
-
   } catch (error) {
-    console.error("Download error:", error);
+    logError("Download error", error);
     return NextResponse.json(
       { error: "Failed to generate download URL" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

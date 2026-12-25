@@ -1,31 +1,24 @@
 import type { Metadata } from "next";
-import { Fraunces, IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
+import { Literata, Schibsted_Grotesk } from "next/font/google";
 import { Toaster } from "react-hot-toast";
 import { AuthProvider } from "@/components/providers/auth-provider";
 import "./globals.css";
 
-const fraunces = Fraunces({
-  variable: "--font-display",
-  subsets: ["latin"],
-  axes: ["opsz", "SOFT", "WONK"],
+const ui = Schibsted_Grotesk({
+  variable: "--font-ui",
+  subsets: ["latin", "latin-ext"],
 });
 
-const plexSans = IBM_Plex_Sans({
-  variable: "--font-body",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-});
-
-const plexMono = IBM_Plex_Mono({
-  variable: "--font-mono",
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
+// Only for text quoted from documents
+const documentText = Literata({
+  variable: "--font-document",
+  subsets: ["latin", "latin-ext"],
 });
 
 export const metadata: Metadata = {
-  title: "Documind — Document Intelligence Platform",
+  title: "Documind: ask your documents",
   description:
-    "Upload documents, extract knowledge, and interact using natural language queries with AI-powered semantic search and graph visualization.",
+    "Upload PDF, Word and text files, ask questions in plain language, and see the exact passages behind every answer.",
 };
 
 export default function RootLayout({
@@ -34,15 +27,35 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <AuthProvider>
-      <html lang="en">
-        <body
-          className={`${fraunces.variable} ${plexSans.variable} ${plexMono.variable} antialiased`}
-        >
+    <html lang="en">
+      <body className={`${ui.variable} ${documentText.variable} antialiased`}>
+        <AuthProvider>
           {children}
-          <Toaster />
-        </body>
-      </html>
-    </AuthProvider>
+          <Toaster
+            toastOptions={{
+              style: {
+                background: "var(--color-foreground)",
+                color: "#fff",
+                borderRadius: "8px",
+                fontSize: "0.9375rem",
+                maxWidth: "26rem",
+              },
+              success: {
+                iconTheme: {
+                  primary: "var(--color-marker-4)",
+                  secondary: "var(--color-foreground)",
+                },
+              },
+              error: {
+                iconTheme: {
+                  primary: "var(--color-marker-2)",
+                  secondary: "var(--color-foreground)",
+                },
+              },
+            }}
+          />
+        </AuthProvider>
+      </body>
+    </html>
   );
 }

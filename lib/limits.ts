@@ -46,6 +46,11 @@ const LIMITS = {
     seconds: HOUR,
     message: "You've uploaded too many files in a short time.",
   },
+  reprocess: {
+    max: 30,
+    seconds: HOUR,
+    message: "You've processed documents again too many times.",
+  },
   graphCluster: {
     max: 10,
     seconds: HOUR,

@@ -2,7 +2,8 @@ import {
   createDocumentSimilarityRelationship,
   getUserDocuments,
 } from "../db/neo4j";
-import { getDocumentChunks } from "../db/qdrant";
+import { getDocumentChunks } from "../db/vectors";
+import { logError, logInfo } from "../log";
 
 // Averaged embeddings of even unrelated documents score well above zero (about
 // 0.65 with gemini-embedding-001), so a low cutoff would link every pair
@@ -36,77 +37,65 @@ function cosineSimilarity(vectorA: number[], vectorB: number[]): number {
 
 // Process document similarity analysis for a user
 export async function processDocumentSimilarity(userId: string): Promise<void> {
-  try {
-    console.log("Processing document similarity analysis...");
+  logInfo("Processing document similarity analysis");
 
-    // Get all user documents
-    const documents = await getUserDocuments(userId);
+  // Get all user documents
+  const documents = await getUserDocuments(userId);
 
-    if (documents.length < 2) {
-      console.log("Not enough documents for similarity analysis");
-      return;
+  if (documents.length < 2) {
+    logInfo("Not enough documents for similarity analysis");
+    return;
+  }
+
+  // Calculate document embeddings by averaging chunk embeddings
+  const documentEmbeddings = new Map<string, number[]>();
+
+  for (const doc of documents) {
+    const embedding = await getDocumentEmbedding(doc.docId, userId);
+    if (embedding) {
+      documentEmbeddings.set(doc.docId, embedding);
     }
+  }
 
-    // Calculate document embeddings by averaging chunk embeddings
-    const documentEmbeddings = new Map<string, number[]>();
+  // Calculate similarities between all document pairs
+  const processedPairs = new Set<string>();
 
-    for (const doc of documents) {
+  for (const [docId1, embedding1] of documentEmbeddings) {
+    for (const [docId2, embedding2] of documentEmbeddings) {
+      if (docId1 === docId2) continue;
+
+      // Create a unique pair identifier to avoid duplicate processing
+      const pairId = [docId1, docId2].sort().join("-");
+      if (processedPairs.has(pairId)) continue;
+      processedPairs.add(pairId);
+
       try {
-        const embedding = await getDocumentEmbedding(doc.docId, userId);
-        if (embedding) {
-          documentEmbeddings.set(doc.docId, embedding);
+        const similarity = cosineSimilarity(embedding1, embedding2);
+
+        // Only create relationships for significantly similar documents
+        if (similarity > MIN_SIMILARITY) {
+          await createDocumentSimilarityRelationship(
+            docId1,
+            docId2,
+            userId,
+            similarity,
+          );
+
+          logInfo("Linked similar documents", {
+            docId1,
+            docId2,
+            similarity,
+          });
         }
       } catch (error) {
-        console.error(
-          `Error getting embedding for document ${doc.docId}:`,
-          error,
-        );
+        logError("Error comparing documents", error, { docId1, docId2 });
       }
     }
-
-    // Calculate similarities between all document pairs
-    const processedPairs = new Set<string>();
-
-    for (const [docId1, embedding1] of documentEmbeddings) {
-      for (const [docId2, embedding2] of documentEmbeddings) {
-        if (docId1 === docId2) continue;
-
-        // Create a unique pair identifier to avoid duplicate processing
-        const pairId = [docId1, docId2].sort().join("-");
-        if (processedPairs.has(pairId)) continue;
-        processedPairs.add(pairId);
-
-        try {
-          const similarity = cosineSimilarity(embedding1, embedding2);
-
-          // Only create relationships for significantly similar documents
-          if (similarity > MIN_SIMILARITY) {
-            await createDocumentSimilarityRelationship(
-              docId1,
-              docId2,
-              userId,
-              similarity,
-            );
-
-            console.log(
-              `Created similarity relationship between ${docId1} and ${docId2}: ${similarity.toFixed(3)}`,
-            );
-          }
-        } catch (error) {
-          console.error(
-            `Error calculating similarity between ${docId1} and ${docId2}:`,
-            error,
-          );
-        }
-      }
-    }
-
-    console.log(
-      `Document similarity analysis completed for ${documents.length} documents`,
-    );
-  } catch (error) {
-    console.error("Error processing document similarity:", error);
   }
+
+  logInfo("Document similarity analysis completed", {
+    documents: documents.length,
+  });
 }
 
 // Get document embedding by averaging its stored chunk vectors
@@ -140,7 +129,7 @@ export async function calculateEntityBasedSimilarity(
     // For now, return a default similarity
     return 0;
   } catch (error) {
-    console.error("Error calculating entity-based similarity:", error);
+    logError("Error calculating entity-based similarity", error);
     return 0;
   }
 }
@@ -151,7 +140,7 @@ export async function createDocumentClusters(
   _similarityThreshold: number = 0.7,
 ): Promise<void> {
   try {
-    console.log("Creating document clusters...");
+    logInfo("Creating document clusters");
 
     const documents = await getUserDocuments(userId);
     const clusters: string[][] = [];
@@ -177,9 +166,9 @@ export async function createDocumentClusters(
       }
     }
 
-    console.log(`Created ${clusters.length} document clusters`);
+    logInfo("Created document clusters", { clusters: clusters.length });
   } catch (error) {
-    console.error("Error creating document clusters:", error);
+    logError("Error creating document clusters", error);
   }
 }
 

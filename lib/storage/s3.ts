@@ -6,11 +6,14 @@ import {
   HeadObjectCommand,
   ListObjectsV2Command,
   type ListObjectsV2CommandOutput,
+  ListObjectVersionsCommand,
+  type ListObjectVersionsCommandOutput,
   PutObjectCommand,
   type PutObjectCommandOutput,
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { logError, logInfo } from "../log";
 
 let s3Client: S3Client | null = null;
 let bucketReady: Promise<void> | null = null;
@@ -21,6 +24,16 @@ function getStorageMode(): "local" | "cloud" {
 
 function getLocalEndpoint(): string {
   return process.env.STORAGE_LOCAL_ENDPOINT ?? "http://localhost:9000";
+}
+
+// Set for Backblaze B2, and unset for AWS S3
+function getCloudEndpoint(): string | undefined {
+  return process.env.AWS_S3_ENDPOINT || undefined;
+}
+
+// Backblaze B2 keeps every version of a file, so a plain delete only hides it
+function keepsDeletedFiles(): boolean {
+  return getStorageMode() === "cloud" && getCloudEndpoint() !== undefined;
 }
 
 export function getS3Client(): S3Client {
@@ -36,8 +49,16 @@ export function getS3Client(): S3Client {
         },
       });
     } else {
+      const endpoint = getCloudEndpoint();
       s3Client = new S3Client({
         region: process.env.AWS_REGION!,
+        ...(endpoint && {
+          endpoint,
+          forcePathStyle: true,
+          // B2 refuses requests with the checksum headers the SDK adds by default
+          requestChecksumCalculation: "WHEN_REQUIRED",
+          responseChecksumValidation: "WHEN_REQUIRED",
+        }),
         credentials: {
           accessKeyId: process.env.AWS_ACCESS_KEY_ID!,
           secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY!,
@@ -62,19 +83,20 @@ export async function initializeBucket() {
 
   try {
     await s3.send(new HeadBucketCommand({ Bucket: bucketName }));
-    console.log("Storage bucket exists and is accessible");
+    logInfo("Storage bucket exists and is accessible");
   } catch (error: any) {
-    const notFound = error.name === "NotFound" || error.$metadata?.httpStatusCode === 404;
+    const notFound =
+      error.name === "NotFound" || error.$metadata?.httpStatusCode === 404;
 
     if (notFound && getStorageMode() === "local") {
       // MinIO doesn't pre-provision buckets like AWS accounts typically do
       await s3.send(new CreateBucketCommand({ Bucket: bucketName }));
-      console.log(`Local storage bucket "${bucketName}" created`);
+      logInfo("Local storage bucket created", { bucket: bucketName });
     } else if (notFound) {
-      console.error(`S3 bucket "${bucketName}" not found`);
+      logError("S3 bucket not found", error, { bucket: bucketName });
       throw error;
     } else {
-      console.error("Error accessing storage bucket:", error);
+      logError("Error accessing storage bucket", error);
       throw error;
     }
   }
@@ -105,10 +127,13 @@ export async function uploadFileBuffer(
 
   // Sanitize metadata values for HTTP headers - remove control characters and non-ASCII
   const sanitizeHeaderValue = (value: string): string => {
-    return value
-      .replace(/[\x00-\x1F\x7F-\xFF]/g, "") // Remove control chars and non-ASCII
-      .replace(/[\r\n]/g, "") // Remove line breaks
-      .trim();
+    return (
+      value
+        // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what is removed
+        .replace(/[\x00-\x1F\x7F-\xFF]/g, "") // Remove control chars and non-ASCII
+        .replace(/[\r\n]/g, "") // Remove line breaks
+        .trim()
+    );
   };
 
   const command = new PutObjectCommand({
@@ -127,18 +152,19 @@ export async function uploadFileBuffer(
   try {
     const uploadResponse = await s3.send(command);
 
-    // Construct the storage URL (path-style for local MinIO, virtual-hosted-style for AWS)
-    const blobUrl =
-      getStorageMode() === "local"
-        ? `${getLocalEndpoint()}/${bucketName}/${key}`
-        : `https://${bucketName}.s3.${process.env.AWS_REGION}.amazonaws.com/${key}`;
+    // Construct the storage URL (path-style for MinIO and B2, virtual-hosted-style for AWS)
+    const endpoint =
+      getStorageMode() === "local" ? getLocalEndpoint() : getCloudEndpoint();
+    const blobUrl = endpoint
+      ? `${endpoint}/${bucketName}/${key}`
+      : `https://${bucketName}.s3.${process.env.AWS_REGION}.amazonaws.com/${key}`;
 
     return {
       blobUrl,
       uploadResponse,
     };
   } catch (error) {
-    console.error("Error uploading file to S3:", error);
+    logError("Error uploading file to S3", error);
     throw error;
   }
 }
@@ -183,7 +209,7 @@ export async function downloadFile(key: string): Promise<Buffer> {
 
     return Buffer.from(buffer);
   } catch (error) {
-    console.error("Error downloading file from S3:", error);
+    logError("Error downloading file from S3", error);
     throw error;
   }
 }
@@ -208,13 +234,53 @@ export async function getFileDownloadUrl(
 
     return signedUrl;
   } catch (error) {
-    console.error("Error generating download URL:", error);
+    logError("Error generating download URL", error);
     throw error;
   }
 }
 
+// Delete every version of the files under a prefix, and the markers that hide
+// them. With `onlyKey`, of that one file.
+async function deleteVersions(prefix: string, onlyKey?: string): Promise<void> {
+  const s3 = getS3Client();
+  const bucketName = getBucketName();
+  let keyMarker: string | undefined;
+  let versionIdMarker: string | undefined;
+
+  do {
+    const page: ListObjectVersionsCommandOutput = await s3.send(
+      new ListObjectVersionsCommand({
+        Bucket: bucketName,
+        Prefix: prefix,
+        KeyMarker: keyMarker,
+        VersionIdMarker: versionIdMarker,
+      }),
+    );
+    await Promise.all(
+      [...(page.Versions ?? []), ...(page.DeleteMarkers ?? [])]
+        .filter(({ Key }) => onlyKey === undefined || Key === onlyKey)
+        .map(({ Key, VersionId }) =>
+          s3.send(
+            new DeleteObjectCommand({ Bucket: bucketName, Key, VersionId }),
+          ),
+        ),
+    );
+    keyMarker = page.NextKeyMarker;
+    versionIdMarker = page.NextVersionIdMarker;
+  } while (keyMarker);
+}
+
 // Delete file from S3
 export async function deleteFile(key: string): Promise<void> {
+  if (keepsDeletedFiles()) {
+    try {
+      return await deleteVersions(key, key);
+    } catch (error) {
+      logError("Error deleting file from S3", error);
+      throw error;
+    }
+  }
+
   const s3 = getS3Client();
   const bucketName = getBucketName();
 
@@ -226,13 +292,23 @@ export async function deleteFile(key: string): Promise<void> {
   try {
     await s3.send(command);
   } catch (error) {
-    console.error("Error deleting file from S3:", error);
+    logError("Error deleting file from S3", error);
     throw error;
   }
 }
 
 // Delete all of a user's files, including any with no document record
 export async function deleteUserFiles(userId: string): Promise<void> {
+  if (keepsDeletedFiles()) {
+    try {
+      // The slash keeps "user_1" from matching "user_10"
+      return await deleteVersions(`${userId}/`);
+    } catch (error) {
+      logError("Error deleting user files", error);
+      throw error;
+    }
+  }
+
   const s3 = getS3Client();
   let continuationToken: string | undefined;
 
@@ -255,7 +331,7 @@ export async function deleteUserFiles(userId: string): Promise<void> {
       ) {
         return;
       }
-      console.error("Error listing user files:", error);
+      logError("Error listing user files", error);
       throw error;
     }
 
@@ -285,7 +361,7 @@ export async function getFileMetadata(key: string) {
       metadata: response.Metadata,
     };
   } catch (error) {
-    console.error("Error getting file metadata:", error);
+    logError("Error getting file metadata", error);
     throw error;
   }
 }
@@ -304,7 +380,7 @@ export async function listUserFiles(userId: string) {
     const response = await s3.send(command);
     return response.Contents || [];
   } catch (error) {
-    console.error("Error listing user files:", error);
+    logError("Error listing user files", error);
     throw error;
   }
 }

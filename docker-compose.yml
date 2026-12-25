@@ -1,19 +1,29 @@
+# For development. The passwords are public, so every port is only reachable from
+# this machine. Real deployments need managed services or their own setup.
 services:
   mongodb:
-    image: mongo:latest
+    image: mongo:9.0.9
     profiles: ["mongodb"]
     ports:
-      - "27017:27017"
+      - "127.0.0.1:27017:27017"
     volumes:
       - mongodb_data:/data/db
     restart: unless-stopped
 
+  # MongoDB with Atlas Vector Search, to test VECTOR_STORE=atlas. The tests only
+  # keep temporary data in it, so it has no volume.
+  atlas:
+    image: mongodb/mongodb-atlas-local:8.0.40 # Atlas's free clusters run 8.0
+    profiles: ["atlas"]
+    ports:
+      - "127.0.0.1:27018:27017"
+
   qdrant:
-    image: qdrant/qdrant:latest
+    image: qdrant/qdrant:v1.21.0
     profiles: ["qdrant"]
     ports:
-      - "6333:6333"
-      - "6334:6334"
+      - "127.0.0.1:6333:6333"
+      - "127.0.0.1:6334:6334"
     volumes:
       - qdrant_data:/qdrant/storage
     environment:
@@ -22,11 +32,11 @@ services:
     restart: unless-stopped
 
   neo4j:
-    image: neo4j:latest
+    image: neo4j:2026.11.0
     profiles: ["neo4j"]
     ports:
-      - "7474:7474" # HTTP browser
-      - "7687:7687" # Bolt protocol
+      - "127.0.0.1:7474:7474" # HTTP browser
+      - "127.0.0.1:7687:7687" # Bolt protocol
     volumes:
       - neo4j_data:/data
       - neo4j_logs:/logs
@@ -40,8 +50,8 @@ services:
     profiles: ["storage"]
     command: server /data --console-address ":9001"
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     volumes:
       - minio_data:/data
     environment:
@@ -53,7 +63,7 @@ services:
     image: ollama/ollama:latest
     profiles: ["ai"]
     ports:
-      - "11434:11434"
+      - "127.0.0.1:11434:11434"
     volumes:
       - ollama_data:/root/.ollama
     restart: unless-stopped
