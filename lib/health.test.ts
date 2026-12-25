@@ -76,7 +76,7 @@ test("a store that never answers counts as down", async (context) => {
   hanging = "neo4j";
   const response = GET();
   await new Promise((resolve) => setImmediate(resolve));
-  context.mock.timers.tick(3000);
+  context.mock.timers.tick(8000);
   assert.equal((await response).status, 503);
 });
 

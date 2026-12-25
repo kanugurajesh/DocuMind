@@ -16,7 +16,8 @@ export async function initializeDatabases() {
   await initializeBucket();
 }
 
-const CHECK_TIMEOUT_MS = 3000;
+// Atlas can take over 3 seconds to describe its vector index after a cold start
+const CHECK_TIMEOUT_MS = 8000;
 
 const CHECKS: Record<string, () => Promise<unknown>> = {
   MongoDB: async () => (await connectToDatabase()).db.command({ ping: 1 }),
