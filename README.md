@@ -99,7 +99,24 @@ docker compose --profile ai exec ollama ollama pull qwen2.5:3b
 docker compose --profile ai exec ollama ollama pull nomic-embed-text
 ```
 
-The [setup guide](docs/setup.md) covers managed cloud services, Clerk login, every variable and troubleshooting.
+### Environment variables
+
+Each service has a mode, `local` for a container on your machine or `cloud` for a managed service, so you can mix them. To run online, set these:
+
+| Service | Mode | Also set |
+|---|---|---|
+| Login (Clerk) | `AUTH_MODE=cloud`, `NEXT_PUBLIC_AUTH_MODE=cloud` | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` |
+| MongoDB Atlas | `MONGODB_MODE=cloud` | `MONGODB_URI`, `MONGODB_DB_NAME` |
+| Vectors in Atlas | `VECTOR_STORE=atlas` | Nothing more: it uses the MongoDB above |
+| or in Qdrant Cloud | `VECTOR_STORE=qdrant`, `QDRANT_MODE=cloud` | `QDRANT_URL`, `QDRANT_API_KEY` |
+| Neo4j Aura | `NEO4J_MODE=cloud` | `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD` |
+| Files in AWS S3 | `STORAGE_MODE=cloud` | `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_S3_BUCKET_NAME` |
+| or in Backblaze B2 | `STORAGE_MODE=cloud` | The same four, and `AWS_S3_ENDPOINT` |
+| AI (Gemini) | `AI_MODE=cloud` | `GEMINI_API_KEY` |
+
+[`.env.example`](.env.example) lists the settings with comments, including the file size and per-user limits. Never commit `.env.local`, which holds your keys.
+
+The [setup guide](docs/setup.md) covers managed cloud services, Clerk login, the variables and troubleshooting.
 
 ## Architecture
 
