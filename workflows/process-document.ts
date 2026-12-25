@@ -13,6 +13,7 @@ import {
   storeDocument,
   UnprocessableDocumentError,
 } from "@/lib/ai/pipeline";
+import { logError } from "@/lib/log";
 
 // Each document waits for one of its user's slots, so a large upload can't hold
 // up everyone else, and then for one of the slots all users share
@@ -98,7 +99,7 @@ async function retrying<T>(work: () => Promise<T>): Promise<T> {
     ) {
       throw new FatalError(message);
     }
-    console.error("Error in document processing step:", error);
+    logError("Error in document processing step", error);
     const { attempt } = getStepMetadata();
     throw new RetryableError(message, { retryAfter: attempt ** 2 * 5000 });
   }

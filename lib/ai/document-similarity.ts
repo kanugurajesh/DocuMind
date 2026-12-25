@@ -3,6 +3,7 @@ import {
   getUserDocuments,
 } from "../db/neo4j";
 import { getDocumentChunks } from "../db/qdrant";
+import { logError, logInfo } from "../log";
 
 // Averaged embeddings of even unrelated documents score well above zero (about
 // 0.65 with gemini-embedding-001), so a low cutoff would link every pair
@@ -36,13 +37,13 @@ function cosineSimilarity(vectorA: number[], vectorB: number[]): number {
 
 // Process document similarity analysis for a user
 export async function processDocumentSimilarity(userId: string): Promise<void> {
-  console.log("Processing document similarity analysis...");
+  logInfo("Processing document similarity analysis");
 
   // Get all user documents
   const documents = await getUserDocuments(userId);
 
   if (documents.length < 2) {
-    console.log("Not enough documents for similarity analysis");
+    logInfo("Not enough documents for similarity analysis");
     return;
   }
 
@@ -80,22 +81,21 @@ export async function processDocumentSimilarity(userId: string): Promise<void> {
             similarity,
           );
 
-          console.log(
-            `Created similarity relationship between ${docId1} and ${docId2}: ${similarity.toFixed(3)}`,
-          );
+          logInfo("Linked similar documents", {
+            docId1,
+            docId2,
+            similarity,
+          });
         }
       } catch (error) {
-        console.error(
-          `Error calculating similarity between ${docId1} and ${docId2}:`,
-          error,
-        );
+        logError("Error comparing documents", error, { docId1, docId2 });
       }
     }
   }
 
-  console.log(
-    `Document similarity analysis completed for ${documents.length} documents`,
-  );
+  logInfo("Document similarity analysis completed", {
+    documents: documents.length,
+  });
 }
 
 // Get document embedding by averaging its stored chunk vectors
@@ -129,7 +129,7 @@ export async function calculateEntityBasedSimilarity(
     // For now, return a default similarity
     return 0;
   } catch (error) {
-    console.error("Error calculating entity-based similarity:", error);
+    logError("Error calculating entity-based similarity", error);
     return 0;
   }
 }
@@ -140,7 +140,7 @@ export async function createDocumentClusters(
   _similarityThreshold: number = 0.7,
 ): Promise<void> {
   try {
-    console.log("Creating document clusters...");
+    logInfo("Creating document clusters");
 
     const documents = await getUserDocuments(userId);
     const clusters: string[][] = [];
@@ -166,9 +166,9 @@ export async function createDocumentClusters(
       }
     }
 
-    console.log(`Created ${clusters.length} document clusters`);
+    logInfo("Created document clusters", { clusters: clusters.length });
   } catch (error) {
-    console.error("Error creating document clusters:", error);
+    logError("Error creating document clusters", error);
   }
 }
 

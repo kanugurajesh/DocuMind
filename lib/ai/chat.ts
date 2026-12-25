@@ -1,6 +1,7 @@
 import type { ChatResponse, SearchResult } from "@/types";
 import { getDocumentsCollection } from "../db/mongodb";
 import { searchVectors } from "../db/qdrant";
+import { logError } from "../log";
 import { type AgentProgress, answerWithAgent } from "./agent";
 import { generateGroundedAnswer } from "./answer";
 import { getChatProvider } from "./client";
@@ -63,7 +64,7 @@ export async function generateChatResponse(
       confidence: llmResponse.confidence,
     };
   } catch (error) {
-    console.error("Error generating chat response:", error);
+    logError("Error generating chat response", error);
     throw new Error("Failed to generate response");
   }
 }
@@ -215,7 +216,7 @@ async function generateAnswerWithContext(
 
     return { answer, confidence: calculateConfidence(answer, searchResults) };
   } catch (error) {
-    console.error("Error generating answer with context:", error);
+    logError("Error generating answer with context", error);
     throw error;
   }
 }

@@ -6,7 +6,9 @@ import {
   createEntityRelationship,
   getUserEntities,
 } from "../db/neo4j";
-import { chatOptions, getChatClient, getChatModel } from "./client";
+import { logError, logInfo } from "../log";
+import { chatOptions, getChatModel } from "./client";
+import { completeChat } from "./complete";
 import { findClusterLinks, findResolutionLinks } from "./entity-links";
 
 export interface ExtractedEntity {
@@ -85,7 +87,7 @@ Guidelines:
 Return only valid JSON, no additional text.
     `;
 
-  const response = await getChatClient().chat.completions.create({
+  const { message } = await completeChat({
     model: getChatModel(),
     messages: [
       {
@@ -99,7 +101,7 @@ Return only valid JSON, no additional text.
     response_format: { type: "json_object" },
   });
 
-  const content = response.choices[0]?.message?.content;
+  const content = message?.content;
   if (!content) {
     throw new Error("No response from the chat model");
   }
@@ -296,7 +298,7 @@ async function processEntityCooccurrences(
       }
     }
   } catch (error) {
-    console.error("Error processing entity co-occurrences:", error);
+    logError("Error processing entity co-occurrences", error);
   }
 }
 
@@ -316,13 +318,13 @@ export async function processCrossDocumentEntityResolution(
       await createEntityLinks(links, userId);
     }
   } catch (error) {
-    console.error("Error processing cross-document entity resolution:", error);
+    logError("Error processing cross-document entity resolution", error);
   }
 }
 
 // Link all of a user's entities with related names
 export async function processEntityClustering(userId: string): Promise<void> {
-  console.log("Processing semantic entity clustering...");
+  logInfo("Processing semantic entity clustering");
 
   const categories = [
     "PERSON",

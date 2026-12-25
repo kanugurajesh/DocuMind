@@ -3,6 +3,7 @@ import { HookConflictError } from "workflow/errors";
 import { auth } from "@/lib/auth";
 import { getDocumentsCollection } from "@/lib/db/mongodb";
 import { limitRequests } from "@/lib/limits";
+import { logError } from "@/lib/log";
 import { startProcessing } from "@/lib/processing-runs";
 
 const errorResponse = (error: string, status: number) =>
@@ -72,7 +73,7 @@ export async function POST(
 
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error("Error reprocessing document:", error);
+    logError("Error reprocessing document", error);
     return errorResponse("Failed to process the document again", 500);
   }
 }

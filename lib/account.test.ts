@@ -13,6 +13,7 @@ let vectors: Owned[];
 let graph: Owned[];
 let files: string[];
 let logins: string[];
+let usage: Array<{ userId: string }>;
 let marked: Set<string>;
 let failing: string | null; // the step that throws
 let onEntities: () => Promise<void>; // runs while a document is processed
@@ -69,6 +70,12 @@ const modules: Record<string, Record<string, unknown>> = {
       deleteOne: async ({ _id }: { _id: string }) => void marked.delete(_id),
       findOne: async ({ _id }: { _id: string }) =>
         marked.has(_id) ? { _id } : null,
+    }),
+    getAiUsageCollection: async () => ({
+      deleteMany: async ({ userId }: { userId: string }) => {
+        step("usage");
+        usage = usage.filter((record) => record.userId !== userId);
+      },
     }),
   },
   "@/lib/db/qdrant": {
@@ -177,6 +184,7 @@ beforeEach(() => {
   graph = [...owned];
   files = owned.map(({ docId, userId }) => `${userId}/${docId}/f.txt`);
   logins = ["user-1", "user-10"];
+  usage = [{ userId: "user-1" }, { userId: "user-10" }];
   marked = new Set();
   failing = null;
   onEntities = async () => {};
@@ -191,10 +199,25 @@ function left(userId: string) {
     graph: graph.filter((node) => node.userId === userId).length,
     files: files.filter((file) => file.startsWith(`${userId}/`)).length,
     logins: logins.filter((login) => login === userId).length,
+    usage: usage.filter((record) => record.userId === userId).length,
   };
 }
-const nothing = { docs: 0, vectors: 0, graph: 0, files: 0, logins: 0 };
-const otherUser = { docs: 1, vectors: 1, graph: 1, files: 1, logins: 1 };
+const nothing = {
+  docs: 0,
+  vectors: 0,
+  graph: 0,
+  files: 0,
+  logins: 0,
+  usage: 0,
+};
+const otherUser = {
+  docs: 1,
+  vectors: 1,
+  graph: 1,
+  files: 1,
+  logins: 1,
+  usage: 1,
+};
 
 test("deleting an account removes all of that user's data and no one else's", async () => {
   assert.equal((await deleteAccountRoute()).status, 200);
@@ -209,7 +232,14 @@ test("deleting an account needs a session", async () => {
   assert.equal(logins.length, 2);
 });
 
-for (const name of ["qdrant", "neo4j", "storage", "mongodb", "login"]) {
+for (const name of [
+  "qdrant",
+  "neo4j",
+  "storage",
+  "mongodb",
+  "usage",
+  "login",
+]) {
   test(`the login is kept for a retry when ${name} fails`, async () => {
     failing = name;
     assert.equal((await deleteAccountRoute()).status, 500);

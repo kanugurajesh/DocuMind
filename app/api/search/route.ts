@@ -1,7 +1,9 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { performDocumentSearch } from "@/lib/ai/chat";
+import { trackUsage } from "@/lib/ai-usage";
 import { auth } from "@/lib/auth";
 import { limitRequests } from "@/lib/limits";
+import { logError } from "@/lib/log";
 import type { SearchApiResponse, SearchRequest } from "@/types";
 
 // POST /api/search - Search documents
@@ -37,13 +39,15 @@ export async function POST(request: NextRequest) {
     if (limited) return limited;
 
     // Perform document search
-    const searchResults = await performDocumentSearch({
-      query: body.query.trim(),
-      userId,
-      maxResults: Math.min(Math.max(Number(body.limit) || 20, 1), 100),
-      minScore: body.minScore || 0.2,
-      docIds: body.docIds,
-    });
+    const searchResults = await trackUsage(userId, "search", () =>
+      performDocumentSearch({
+        query: body.query.trim(),
+        userId,
+        maxResults: Math.min(Math.max(Number(body.limit) || 20, 1), 100),
+        minScore: body.minScore || 0.2,
+        docIds: body.docIds,
+      }),
+    );
 
     const apiResponse: SearchApiResponse = {
       success: true,
@@ -53,7 +57,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(apiResponse);
   } catch (error) {
-    console.error("Search API error:", error);
+    logError("Search API error", error);
 
     const errorResponse: SearchApiResponse = {
       success: false,
@@ -92,7 +96,7 @@ export async function GET(request: NextRequest) {
       suggestions: [],
     });
   } catch (error) {
-    console.error("Search suggestions error:", error);
+    logError("Search suggestions error", error);
     return NextResponse.json(
       { success: false, error: "Failed to get search suggestions" },
       { status: 500 },

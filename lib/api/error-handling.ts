@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { logError } from "@/lib/log";
 import type { ErrorResponse } from "@/types";
 
 export function createErrorResponse(
@@ -48,7 +49,7 @@ export function handleApiError(
   context: string,
 ): NextResponse<ErrorResponse> {
   // Only logged: the message can hold details such as a database address
-  console.error(`${context} error:`, error);
+  logError(`${context} error`, error);
 
   return createInternalServerError();
 }

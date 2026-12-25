@@ -1,4 +1,5 @@
 import { HeadBucketCommand } from "@aws-sdk/client-s3";
+import { logError, logInfo } from "../log";
 import { getBucketName, getS3Client, initializeBucket } from "../storage/s3";
 import { connectToDatabase, ensureIndexes } from "./mongodb";
 import { getSession, initializeNeo4jConstraints } from "./neo4j";
@@ -8,9 +9,9 @@ import { getQdrantClient, initializeQdrantCollection } from "./qdrant";
 // repeat. Run by `npm run db:init`.
 export async function initializeDatabases() {
   await ensureIndexes();
-  console.log("MongoDB indexes ready");
+  logInfo("MongoDB indexes ready");
   await initializeQdrantCollection();
-  console.log("Qdrant collection ready");
+  logInfo("Qdrant collection ready");
   await initializeNeo4jConstraints();
   await initializeBucket();
 }
@@ -50,7 +51,7 @@ export async function checkDatabaseHealth(): Promise<boolean> {
         ]);
         return true;
       } catch (error) {
-        console.error(`${name} health check failed:`, error);
+        logError("Health check failed", error, { store: name });
         return false;
       } finally {
         clearTimeout(timer);

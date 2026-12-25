@@ -11,6 +11,7 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { logError, logInfo } from "../log";
 
 let s3Client: S3Client | null = null;
 let bucketReady: Promise<void> | null = null;
@@ -62,19 +63,20 @@ export async function initializeBucket() {
 
   try {
     await s3.send(new HeadBucketCommand({ Bucket: bucketName }));
-    console.log("Storage bucket exists and is accessible");
+    logInfo("Storage bucket exists and is accessible");
   } catch (error: any) {
-    const notFound = error.name === "NotFound" || error.$metadata?.httpStatusCode === 404;
+    const notFound =
+      error.name === "NotFound" || error.$metadata?.httpStatusCode === 404;
 
     if (notFound && getStorageMode() === "local") {
       // MinIO doesn't pre-provision buckets like AWS accounts typically do
       await s3.send(new CreateBucketCommand({ Bucket: bucketName }));
-      console.log(`Local storage bucket "${bucketName}" created`);
+      logInfo("Local storage bucket created", { bucket: bucketName });
     } else if (notFound) {
-      console.error(`S3 bucket "${bucketName}" not found`);
+      logError("S3 bucket not found", error, { bucket: bucketName });
       throw error;
     } else {
-      console.error("Error accessing storage bucket:", error);
+      logError("Error accessing storage bucket", error);
       throw error;
     }
   }
@@ -105,10 +107,13 @@ export async function uploadFileBuffer(
 
   // Sanitize metadata values for HTTP headers - remove control characters and non-ASCII
   const sanitizeHeaderValue = (value: string): string => {
-    return value
-      .replace(/[\x00-\x1F\x7F-\xFF]/g, "") // Remove control chars and non-ASCII
-      .replace(/[\r\n]/g, "") // Remove line breaks
-      .trim();
+    return (
+      value
+        // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what is removed
+        .replace(/[\x00-\x1F\x7F-\xFF]/g, "") // Remove control chars and non-ASCII
+        .replace(/[\r\n]/g, "") // Remove line breaks
+        .trim()
+    );
   };
 
   const command = new PutObjectCommand({
@@ -138,7 +143,7 @@ export async function uploadFileBuffer(
       uploadResponse,
     };
   } catch (error) {
-    console.error("Error uploading file to S3:", error);
+    logError("Error uploading file to S3", error);
     throw error;
   }
 }
@@ -183,7 +188,7 @@ export async function downloadFile(key: string): Promise<Buffer> {
 
     return Buffer.from(buffer);
   } catch (error) {
-    console.error("Error downloading file from S3:", error);
+    logError("Error downloading file from S3", error);
     throw error;
   }
 }
@@ -208,7 +213,7 @@ export async function getFileDownloadUrl(
 
     return signedUrl;
   } catch (error) {
-    console.error("Error generating download URL:", error);
+    logError("Error generating download URL", error);
     throw error;
   }
 }
@@ -226,7 +231,7 @@ export async function deleteFile(key: string): Promise<void> {
   try {
     await s3.send(command);
   } catch (error) {
-    console.error("Error deleting file from S3:", error);
+    logError("Error deleting file from S3", error);
     throw error;
   }
 }
@@ -255,7 +260,7 @@ export async function deleteUserFiles(userId: string): Promise<void> {
       ) {
         return;
       }
-      console.error("Error listing user files:", error);
+      logError("Error listing user files", error);
       throw error;
     }
 
@@ -285,7 +290,7 @@ export async function getFileMetadata(key: string) {
       metadata: response.Metadata,
     };
   } catch (error) {
-    console.error("Error getting file metadata:", error);
+    logError("Error getting file metadata", error);
     throw error;
   }
 }
@@ -304,7 +309,7 @@ export async function listUserFiles(userId: string) {
     const response = await s3.send(command);
     return response.Contents || [];
   } catch (error) {
-    console.error("Error listing user files:", error);
+    logError("Error listing user files", error);
     throw error;
   }
 }

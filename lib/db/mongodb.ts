@@ -102,6 +102,24 @@ export async function getAccountDeletionsCollection() {
   return db.collection<AccountDeletionDoc>("account_deletions");
 }
 
+// The AI tokens a user's requests used in one day
+export interface AiUsageDoc {
+  _id: string; // the four fields below, so that each day has one record
+  day: string; // YYYY-MM-DD, in UTC
+  userId: string;
+  task: "chat" | "search" | "documents" | "topics";
+  model: string;
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  expiresAt: Date;
+}
+
+export async function getAiUsageCollection() {
+  const { db } = await connectToDatabase();
+  return db.collection<AiUsageDoc>("ai_usage");
+}
+
 // Create the indexes the app relies on. Safe to repeat.
 export async function ensureIndexes() {
   const documents = await getDocumentsCollection();
@@ -111,4 +129,9 @@ export async function ensureIndexes() {
 
   const users = await getUsersCollection();
   await users.createIndex({ email: 1 }, { unique: true });
+
+  const usage = await getAiUsageCollection();
+  await usage.createIndex({ userId: 1 });
+  await usage.createIndex({ day: 1 });
+  await usage.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 }

@@ -1,3 +1,4 @@
+import { deleteUserUsage } from "./ai-usage";
 import { deleteLogin } from "./auth";
 import {
   getAccountDeletionsCollection,
@@ -35,6 +36,7 @@ export async function deleteAccount(userId: string): Promise<void> {
     await deleteUserVectors(userId);
     await Promise.all([deleteUserFiles(userId), deleteUserGraph(userId)]);
     await documents.deleteMany({ userId });
+    await deleteUserUsage(userId);
 
     await deleteLogin(userId);
   } catch (error) {

@@ -6,7 +6,9 @@ import {
   getUserDocuments,
 } from "../db/neo4j";
 import { getDocumentChunks } from "../db/qdrant";
-import { chatOptions, getChatClient, getChatModel } from "./client";
+import { logError, logInfo } from "../log";
+import { chatOptions, getChatModel } from "./client";
+import { completeChat } from "./complete";
 
 const EXCERPT_CHARS = 1500;
 
@@ -96,7 +98,7 @@ Guidelines:
 Topic examples: "Technology & Software", "Business & Finance", "Research & Academic", "Legal Documents", "Marketing & Communications", etc.
   `;
 
-  const response = await getChatClient().chat.completions.create({
+  const { message } = await completeChat({
     model: getChatModel(),
     messages: [
       {
@@ -107,7 +109,7 @@ Topic examples: "Technology & Software", "Business & Finance", "Research & Acade
     ...chatOptions(1500, 0.3),
   });
 
-  const content = response.choices[0]?.message?.content;
+  const content = message?.content;
   if (!content) {
     throw new Error("No response from the chat model");
   }
@@ -214,12 +216,12 @@ function calculateTopicRelevance(
 
 // Process topic modeling for a user and create graph nodes
 export async function processTopicModeling(userId: string): Promise<void> {
-  console.log("Processing topic modeling...");
+  logInfo("Processing topic modeling");
 
   const result = await extractTopicsFromDocuments(userId, 8);
 
   if (result.topics.length === 0) {
-    console.log("No topics extracted");
+    logInfo("No topics extracted");
     return;
   }
 
@@ -238,7 +240,7 @@ export async function processTopicModeling(userId: string): Promise<void> {
         topic.confidence,
       );
     } catch (error) {
-      console.error(`Error creating topic node ${topic.id}:`, error);
+      logError("Error creating topic node", error, { topicId: topic.id });
     }
   }
 
@@ -252,27 +254,28 @@ export async function processTopicModeling(userId: string): Promise<void> {
         assignment.relevance,
       );
     } catch (error) {
-      console.error(`Error creating topic-document relationship:`, error);
+      logError("Error creating topic-document relationship", error);
     }
   }
 
-  console.log(
-    `Topic modeling completed: ${result.topics.length} topics, ${result.documentTopics.length} document-topic relationships`,
-  );
+  logInfo("Topic modeling completed", {
+    topics: result.topics.length,
+    documentTopics: result.documentTopics.length,
+  });
 }
 
 // Create topic clusters based on similar keywords and themes
 export async function createTopicClusters(_userId: string): Promise<void> {
   try {
-    console.log("Creating topic clusters...");
+    logInfo("Creating topic clusters");
 
     // This would analyze existing topics and create similarity relationships
     // between topics that share keywords or themes
 
     // Implementation would go here
-    console.log("Topic clustering completed");
+    logInfo("Topic clustering completed");
   } catch (error) {
-    console.error("Error creating topic clusters:", error);
+    logError("Error creating topic clusters", error);
   }
 }
 

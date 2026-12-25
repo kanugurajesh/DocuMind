@@ -1,4 +1,5 @@
 import { QdrantClient } from "@qdrant/js-client-rest";
+import { logError, logInfo } from "../log";
 
 let client: QdrantClient | null = null;
 
@@ -35,7 +36,7 @@ export async function testQdrantConnection(): Promise<boolean> {
     await client.getCollections();
     return true;
   } catch (error) {
-    console.error("Qdrant connection failed:", error);
+    logError("Qdrant connection failed", error);
     return false;
   }
 }
@@ -80,10 +81,10 @@ export async function initializeQdrantCollection() {
         field_schema: "keyword",
       });
 
-      console.log("Qdrant collection initialized");
+      logInfo("Qdrant collection initialized");
     }
   } catch (error) {
-    console.error("Error initializing Qdrant collection:", error);
+    logError("Error initializing Qdrant collection", error);
     throw error;
   }
 }
@@ -130,7 +131,7 @@ export async function searchVectors(
 
     return points;
   } catch (error) {
-    console.error("Error searching vectors:", error);
+    logError("Error searching vectors", error);
     throw error;
   }
 }
@@ -193,15 +194,10 @@ export async function insertVectors(vectors: any[]) {
       points: vectors,
     });
 
-    console.log("Successfully inserted vectors:", response);
+    logInfo("Inserted vectors", { count: vectors.length });
     return response;
   } catch (error) {
-    console.error("Error inserting vectors:", error);
-    console.error("Error details:", {
-      message: error instanceof Error ? error.message : "Unknown error",
-      status: (error as any)?.status,
-      data: (error as any)?.data,
-    });
+    logError("Error inserting vectors", error);
     throw error;
   }
 }

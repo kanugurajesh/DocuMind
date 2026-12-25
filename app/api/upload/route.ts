@@ -4,6 +4,7 @@ import { isAccountBeingDeleted } from "@/lib/account";
 import { auth } from "@/lib/auth";
 import { getDocumentsCollection } from "@/lib/db/mongodb";
 import { getQuotaError, limitRequests } from "@/lib/limits";
+import { logError } from "@/lib/log";
 import { startProcessing } from "@/lib/processing-runs";
 import { deleteFile, uploadFileBuffer } from "@/lib/storage/s3";
 import { getContentError } from "@/lib/upload-content";
@@ -153,7 +154,7 @@ export async function POST(request: NextRequest) {
       message: "File uploaded successfully. Processing will begin shortly.",
     });
   } catch (error) {
-    console.error("Upload error:", error);
+    logError("Upload error", error);
     return NextResponse.json(
       {
         success: false,

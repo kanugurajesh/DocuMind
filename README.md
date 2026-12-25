@@ -129,7 +129,7 @@ Each store has one job:
 | Store | Holds | Why not just one database? |
 |---|---|---|
 | **MinIO / S3** | Original files, downloaded through links that expire after 10 minutes | Files never pass through the database |
-| **MongoDB** | Document records, processing status, local accounts, rate limit counters | Simple lookups by user; the record is the source of truth for what exists |
+| **MongoDB** | Document records, processing status, local accounts, rate limit counters, AI usage per user | Simple lookups by user; the record is the source of truth for what exists |
 | **Qdrant** | Chunk text and embeddings | Vector search filtered by user inside the query |
 | **Neo4j** | Documents, chunks, entities, topics and their links | Following connections across documents |
 
@@ -236,6 +236,7 @@ Chat and embeddings can use different providers. Storage, databases and login wo
 npm test            # needs the databases running for the tests that keep users apart
 npm run lint        # Biome
 npm run build       # production build
+npm run usage       # AI tokens and estimated cost per user
 npm run eval -- retrieval --embed=ollama --split=test
 npm run eval:agent -- --questions=multi --split=test --runs=3
 ```

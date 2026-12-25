@@ -1,6 +1,7 @@
-import { auth } from "@/lib/auth";
 import { type NextRequest, NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
 import { getDocumentsCollection } from "@/lib/db/mongodb";
+import { logError } from "@/lib/log";
 
 // GET /api/documents/[docId] - Get specific document details
 export async function GET(
@@ -33,7 +34,7 @@ export async function GET(
       document,
     });
   } catch (error) {
-    console.error("Error fetching document:", error);
+    logError("Error fetching document", error);
     return NextResponse.json(
       { success: false, error: "Failed to fetch document" },
       { status: 500 },
@@ -128,7 +129,7 @@ export async function PATCH(
       message: "Document updated successfully",
     });
   } catch (error) {
-    console.error("Error updating document:", error);
+    logError("Error updating document", error);
     return NextResponse.json(
       { success: false, error: "Failed to update document" },
       { status: 500 },

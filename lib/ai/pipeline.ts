@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from "uuid";
 import type { Document } from "@/types/database";
+import { trackUsage } from "../ai-usage";
 import { getDocumentsCollection } from "../db/mongodb";
 import {
   createChunkNodes,
@@ -14,6 +15,7 @@ import {
   initializeQdrantCollection,
   insertVectors,
 } from "../db/qdrant";
+import { logInfo } from "../log";
 import { generateEmbeddings } from "./embeddings";
 import {
   processCrossDocumentEntityResolution,
@@ -74,8 +76,10 @@ export async function storeDocument(
     );
   }
 
-  console.log(`Embedding ${chunks.length} chunks of document ${docId}`);
-  const embeddings = await generateEmbeddings(chunks.map(({ text }) => text));
+  logInfo("Embedding document", { docId, chunks: chunks.length });
+  const embeddings = await trackUsage(userId, "documents", () =>
+    generateEmbeddings(chunks.map(({ text }) => text)),
+  );
 
   const vectorData = chunks.map((chunk, index) => {
     const pointId = uuidv4();
@@ -136,7 +140,9 @@ export async function extractDocumentEntities(
   await getDocument(docId, userId);
   const chunks = await getDocumentChunkTexts(docId, userId, first, last);
   // A batch starts where a group starts, so this gives the same groups again
-  await processEntityGroups(groupChunks(chunks), userId);
+  await trackUsage(userId, "documents", () =>
+    processEntityGroups(groupChunks(chunks), userId),
+  );
 }
 
 // Link the document's entities to similar ones and mark it completed
@@ -158,9 +164,7 @@ export async function finishDocument(
     processingStatus: "completed",
     graphIncomplete: failedBatches > 0,
   });
-  console.log(
-    `Document processing completed for ${docId}, ${failedBatches} entity batches failed`,
-  );
+  logInfo("Document processing completed", { docId, failedBatches });
 }
 
 // Mark the document failed, or remove what was written if it was deleted

@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { type NextRequest, NextResponse } from "next/server";
 import { getUsersCollection } from "@/lib/db/mongodb";
 import { getClientIp, limitRequests } from "@/lib/limits";
+import { logError } from "@/lib/log";
 import type { ErrorResponse } from "@/types";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -82,7 +83,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    console.error("Error registering local user:", error);
+    logError("Error registering local user", error);
     return NextResponse.json(
       { success: false, error: "Internal server error" } as ErrorResponse,
       { status: 500 },

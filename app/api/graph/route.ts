@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { getUserGraphData } from "@/lib/db/neo4j";
 import { buildGraphView } from "@/lib/graph-view";
+import { logError } from "@/lib/log";
 import type { GraphApiResponse } from "@/types";
 
 // The most the page can ask for; more is slow to load and to draw
@@ -49,7 +50,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(response);
   } catch (error) {
-    console.error("Graph API error:", error);
+    logError("Graph API error", error);
 
     const errorResponse: GraphApiResponse = {
       success: false,
@@ -82,7 +83,7 @@ export async function POST(_request: NextRequest) {
       { status: 501 },
     );
   } catch (error) {
-    console.error("Graph search error:", error);
+    logError("Graph search error", error);
     return NextResponse.json(
       { success: false, error: "Internal server error" },
       { status: 500 },

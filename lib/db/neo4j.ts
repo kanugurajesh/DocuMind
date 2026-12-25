@@ -1,6 +1,7 @@
 import neo4j, { type Driver, type Integer, type Session } from "neo4j-driver";
 import type { EntityLink } from "../ai/entity-links";
 import { type GraphViewOptions, takeTurns } from "../graph-view";
+import { logError, logInfo } from "../log";
 
 let driver: Driver | null = null;
 
@@ -63,9 +64,9 @@ export async function initializeNeo4jConstraints() {
       await session.run(index);
     }
 
-    console.log("Neo4j constraints and indexes initialized");
+    logInfo("Neo4j constraints and indexes initialized");
   } catch (error) {
-    console.error("Error initializing Neo4j constraints:", error);
+    logError("Error initializing Neo4j constraints", error);
     throw error;
   } finally {
     await session.close();
@@ -103,7 +104,7 @@ export async function createDocumentNode(
 
     return result.records[0]?.get("d");
   } catch (error) {
-    console.error("Error creating document node:", error);
+    logError("Error creating document node", error);
     throw error;
   } finally {
     await session.close();
@@ -133,7 +134,7 @@ export async function createChunkNode(
 
     return result.records[0]?.get("c");
   } catch (error) {
-    console.error("Error creating chunk node:", error);
+    logError("Error creating chunk node", error);
     throw error;
   } finally {
     await session.close();
@@ -161,7 +162,7 @@ export async function createChunkNodes(
       { docId, userId, chunks },
     );
   } catch (error) {
-    console.error("Error creating chunk nodes:", error);
+    logError("Error creating chunk nodes", error);
     throw error;
   } finally {
     await session.close();
@@ -254,7 +255,7 @@ export async function createEntityNode(
 
     return result.records[0]?.get("e");
   } catch (error) {
-    console.error("Error creating entity node:", error);
+    logError("Error creating entity node", error);
     throw error;
   } finally {
     await session.close();
@@ -503,7 +504,7 @@ export async function getUserGraphData(
       edges: Array.from(edges.values()),
     };
   } catch (error) {
-    console.error("Error getting user graph data:", error);
+    logError("Error getting user graph data", error);
     throw error;
   } finally {
     await session.close();
@@ -551,7 +552,7 @@ export async function deleteDocumentGraph(docId: string, userId: string) {
       { userId },
     );
   } catch (error) {
-    console.error("Error deleting document graph:", error);
+    logError("Error deleting document graph", error);
     throw error;
   } finally {
     await session.close();
@@ -580,7 +581,7 @@ export async function deleteUserGraph(userId: string) {
       } while (deleted > 0);
     }
   } catch (error) {
-    console.error("Error deleting user graph:", error);
+    logError("Error deleting user graph", error);
     throw error;
   } finally {
     await session.close();
@@ -625,7 +626,7 @@ export async function createEntityCooccurrenceRelationship(
 
     return result.records[0]?.get("r");
   } catch (error) {
-    console.error("Error creating entity co-occurrence relationship:", error);
+    logError("Error creating entity co-occurrence relationship", error);
     throw error;
   } finally {
     await session.close();
@@ -691,7 +692,7 @@ export async function createEntityLinks(links: EntityLink[], userId: string) {
       }
     }
   } catch (error) {
-    console.error("Error saving entity links:", error);
+    logError("Error saving entity links", error);
     throw error;
   } finally {
     await session.close();
@@ -728,7 +729,7 @@ export async function getUserEntities(userId: string, category?: string) {
       confidence: record.get("confidence"),
     }));
   } catch (error) {
-    console.error("Error getting user entities:", error);
+    logError("Error getting user entities", error);
     throw error;
   } finally {
     await session.close();
@@ -761,7 +762,7 @@ export async function createDocumentSimilarityRelationship(
 
     return result.records[0]?.get("r");
   } catch (error) {
-    console.error("Error creating document similarity relationship:", error);
+    logError("Error creating document similarity relationship", error);
     throw error;
   } finally {
     await session.close();
@@ -787,7 +788,7 @@ export async function getUserDocuments(userId: string) {
       filename: record.get("filename"),
     }));
   } catch (error) {
-    console.error("Error getting user documents:", error);
+    logError("Error getting user documents", error);
     throw error;
   } finally {
     await session.close();
@@ -824,7 +825,7 @@ export async function createTopicNode(
 
     return result.records[0]?.get("t");
   } catch (error) {
-    console.error("Error creating topic node:", error);
+    logError("Error creating topic node", error);
     throw error;
   } finally {
     await session.close();
@@ -855,7 +856,7 @@ export async function createTopicDocumentRelationship(
 
     return result.records[0]?.get("r");
   } catch (error) {
-    console.error("Error creating topic-document relationship:", error);
+    logError("Error creating topic-document relationship", error);
     throw error;
   } finally {
     await session.close();

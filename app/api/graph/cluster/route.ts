@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { processEntityClustering } from "@/lib/ai/entities";
 import { auth } from "@/lib/auth";
 import { limitRequests } from "@/lib/limits";
+import { logError } from "@/lib/log";
 
 // POST /api/graph/cluster - Trigger entity clustering for user
 export async function POST(_request: NextRequest) {
@@ -25,7 +26,7 @@ export async function POST(_request: NextRequest) {
       message: "Entity clustering completed successfully",
     });
   } catch (error) {
-    console.error("Entity clustering error:", error);
+    logError("Entity clustering error", error);
     return NextResponse.json(
       {
         success: false,

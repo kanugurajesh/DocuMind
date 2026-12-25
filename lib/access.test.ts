@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { after, before, mock, test } from "node:test";
 import { DeleteBucketCommand } from "@aws-sdk/client-s3";
 import { NextRequest } from "next/server";
+import { recordUsage } from "./ai/usage";
 
 // One user must never reach another's documents. Runs the real routes against
 // the real local databases, because the filters are part of the queries. Only
@@ -43,7 +44,12 @@ mock.module("@/lib/auth", {
 });
 mock.module("@/lib/ai/embeddings", {
   // Every text matches every question, so only the filters keep users apart
-  namedExports: { generateQueryEmbedding: async () => [1, 0, 0] },
+  namedExports: {
+    generateQueryEmbedding: async () => {
+      recordUsage("embedder", 5, 0);
+      return [1, 0, 0];
+    },
+  },
 });
 mock.module("@/lib/ai/answer", {
   namedExports: {
@@ -66,6 +72,7 @@ mock.module("workflow/api", {
 // Loaded after the settings above
 const load = async () => ({
   init: await import("./db/init"),
+  usage: await import("./ai-usage"),
   mongodb: await import("./db/mongodb"),
   neo4j: await import("./db/neo4j"),
   qdrant: await import("./db/qdrant"),
@@ -168,11 +175,13 @@ async function snapshot(owner: string) {
       records.map(({ docId }) => app.qdrant.getDocumentChunks(docId, owner)),
     );
     const files = await app.s3.listUserFiles(owner);
+    const usage = await app.mongodb.getAiUsageCollection();
     return {
       records,
       vectors,
       files: files.map(({ Key, ETag }) => ({ Key, ETag })),
       graph: rows.map((row) => JSON.stringify(row.toObject())).sort(),
+      usage: await usage.find({ userId: owner }).sort({ _id: 1 }).toArray(),
     };
   } finally {
     await session.close();
@@ -195,11 +204,15 @@ before(async () => {
 
   alices = await addDocuments(ALICE, "Alice's notes");
   bobs = await addDocuments(BOB, SECRET);
+  await app.usage.trackUsage(BOB, "chat", async () =>
+    recordUsage("embedder", 5, 0),
+  );
   bobBefore = await snapshot(BOB);
   assert.equal(bobBefore.records.length, 2);
   assert.equal(bobBefore.vectors.flat().length, 2);
   assert.equal(bobBefore.files.length, 2);
   assert.ok(bobBefore.graph.length > 4);
+  assert.equal(bobBefore.usage.length, 1);
   userId = ALICE;
 });
 
@@ -316,6 +329,14 @@ check("chat only reads the user's own text", async () => {
   await assertPrivate(await ask({ userId: ALICE, docIds: bobs }), 200);
   assert.deepEqual(passages, []);
   await assertPrivate(await ask({ userId: BOB }), 403);
+
+  // Two questions, added up in one record for the day
+  const { usage } = await snapshot(ALICE);
+  const chat = usage.filter(({ task }) => task === "chat");
+  assert.deepEqual(
+    chat.map(({ calls, inputTokens }) => [calls, inputTokens]),
+    [[2, 10]],
+  );
 });
 
 check("the graph only has the user's own", async () => {
@@ -350,7 +371,13 @@ check("nothing a user does changes another's data", async () => {
   assert.equal((await app.account.DELETE()).status, 200);
 
   const alice = await snapshot(ALICE);
-  assert.deepEqual(alice, { records: [], vectors: [], files: [], graph: [] });
+  assert.deepEqual(alice, {
+    records: [],
+    vectors: [],
+    files: [],
+    graph: [],
+    usage: [],
+  });
   assert.deepEqual(await snapshot(BOB), bobBefore);
 });
 

@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { processDocumentSimilarity } from "@/lib/ai/document-similarity";
 import { auth } from "@/lib/auth";
 import { limitRequests } from "@/lib/limits";
+import { logError } from "@/lib/log";
 
 // POST /api/graph/similarity - Trigger document similarity analysis
 export async function POST(_request: NextRequest) {
@@ -25,7 +26,7 @@ export async function POST(_request: NextRequest) {
       message: "Document similarity analysis completed successfully",
     });
   } catch (error) {
-    console.error("Document similarity analysis error:", error);
+    logError("Document similarity analysis error", error);
     return NextResponse.json(
       {
         success: false,
