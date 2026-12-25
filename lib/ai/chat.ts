@@ -1,6 +1,6 @@
 import type { ChatResponse, SearchResult } from "@/types";
 import { getDocumentsCollection } from "../db/mongodb";
-import { searchVectors } from "../db/qdrant";
+import { searchVectors } from "../db/vectors";
 import { logError } from "../log";
 import { type AgentProgress, answerWithAgent } from "./agent";
 import { generateGroundedAnswer } from "./answer";
@@ -84,8 +84,7 @@ async function performSemanticSearch({
   docIds?: string[];
 }): Promise<SearchResult[]> {
   try {
-    // Search vectors in Qdrant
-    const qdrantResults = await searchVectors(
+    const matches = await searchVectors(
       queryEmbedding,
       userId,
       maxResults,
@@ -98,9 +97,9 @@ async function performSemanticSearch({
     const docMap = new Map();
 
     // Build document map for quick lookup
-    if (qdrantResults.length > 0) {
+    if (matches.length > 0) {
       const uniqueDocIds = [
-        ...new Set(qdrantResults.map((r) => r.payload?.docId).filter(Boolean)),
+        ...new Set(matches.map((r) => r.payload?.docId).filter(Boolean)),
       ];
 
       const documents = await documentsCollection
@@ -119,7 +118,7 @@ async function performSemanticSearch({
     }
 
     // Transform results to SearchResult format
-    const searchResults = qdrantResults.flatMap((result, index) => {
+    const searchResults = matches.flatMap((result, index) => {
       const payload = result.payload || {};
       const docInfo = docMap.get(payload.docId);
       // No record means the document was deleted, so its text must not be used

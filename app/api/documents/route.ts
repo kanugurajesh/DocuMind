@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { getDocumentsCollection } from "@/lib/db/mongodb";
 import { deleteDocumentGraph } from "@/lib/db/neo4j";
-import { deleteVectorsByDocId } from "@/lib/db/qdrant";
+import { deleteVectorsByDocId } from "@/lib/db/vectors";
 import { logError } from "@/lib/log";
 import { failStoppedDocuments } from "@/lib/processing-runs";
 import { deleteFile } from "@/lib/storage/s3";

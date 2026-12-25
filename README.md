@@ -130,7 +130,7 @@ Each store has one job:
 |---|---|---|
 | **MinIO / S3** | Original files, downloaded through links that expire after 10 minutes | Files never pass through the database |
 | **MongoDB** | Document records, processing status, local accounts, rate limit counters, AI usage per user | Simple lookups by user; the record is the source of truth for what exists |
-| **Qdrant** | Chunk text and embeddings | Vector search filtered by user inside the query |
+| **Qdrant**, or MongoDB Atlas | Chunk text and embeddings | Vector search filtered by user inside the query |
 | **Neo4j** | Documents, chunks, entities, topics and their links | Following connections across documents |
 
 A chunk has the same ID in Qdrant and Neo4j, so a search result and a graph node can be matched. Deleting a document clears its vectors, file and graph first and its MongoDB record last. If any of those fails, the document stays listed so it can be deleted again. Deleting an account does the same for all of its documents, then removes the login last.
@@ -174,7 +174,7 @@ sequenceDiagram
 - **The first search always runs**, so simple questions usually need just one model call.
 - **"Not found" has to be earned.** If the model is about to say the documents lack the answer without having searched again, it is made to search once first.
 - **Ollama answers from the first search only**, because the agent's longer prompts overflow its default context window.
-- **The user filter is part of the Qdrant query**, for the model's own searches too. Other users' text is never a candidate, whatever the model asks for.
+- **The user filter is part of the vector search**, for the model's own searches too. Other users' text is never a candidate, whatever the model asks for.
 
 ### Knowledge graph
 
@@ -228,11 +228,12 @@ Chat and embeddings can use different providers. Storage, databases and login wo
 - **Answers vary between runs.** The same multi-step question can succeed once and fail the next time.
 - **The agent may guess more.** It declined 37% of the unanswerable test questions, against 50% for one search, though that is only 10 questions.
 - **Scanned PDFs aren't supported**, since there is no text recognition (OCR).
-- **Changing the embedding model** means deleting the Qdrant collection and uploading documents again.
+- **Changing the embedding model** means deleting the stored vectors and uploading documents again.
 
 ## Development
 
 ```bash
+npm run docker:atlas # only for the tests of Atlas Vector Search
 npm test            # needs the databases running for the tests that keep users apart
 npm run lint        # Biome
 npm run build       # production build

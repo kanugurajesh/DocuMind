@@ -2,7 +2,7 @@ import {
   createDocumentSimilarityRelationship,
   getUserDocuments,
 } from "../db/neo4j";
-import { getDocumentChunks } from "../db/qdrant";
+import { getDocumentChunks } from "../db/vectors";
 import { logError, logInfo } from "../log";
 
 // Averaged embeddings of even unrelated documents score well above zero (about

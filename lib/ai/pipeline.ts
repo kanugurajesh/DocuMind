@@ -12,9 +12,9 @@ import {
 } from "../db/neo4j";
 import {
   deleteVectorsByDocId,
-  initializeQdrantCollection,
+  initializeVectorStore,
   insertVectors,
-} from "../db/qdrant";
+} from "../db/vectors";
 import { logInfo } from "../log";
 import { generateEmbeddings } from "./embeddings";
 import {
@@ -49,7 +49,7 @@ export type ChunkRange = [first: number, last: number];
 // once to stay within rate limits
 const GROUPS_PER_BATCH = 3;
 
-// Split the file into chunks and store them in Qdrant and Neo4j. Returns the
+// Split the file into chunks and store them in the vector store and Neo4j. Returns the
 // batches of chunks to extract entities from.
 export async function storeDocument(
   docId: string,
@@ -103,7 +103,7 @@ export async function storeDocument(
   });
 
   await getDocument(docId, userId); // stop if it was deleted meanwhile
-  await initializeQdrantCollection();
+  await initializeVectorStore();
   // An earlier run may have stored some or all of this document under other
   // chunk IDs, so remove that first or its chunks would be there twice
   await deleteVectorsByDocId(docId, userId);
@@ -116,7 +116,7 @@ export async function storeDocument(
     docId,
     userId,
     chunks.map((chunk, i) => ({
-      chunkId: vectorData[i].id, // Same UUID as the Qdrant point
+      chunkId: vectorData[i].id, // Same UUID as the stored vector
       text: chunk.text,
       chunkIndex: chunk.chunkIndex,
     })),

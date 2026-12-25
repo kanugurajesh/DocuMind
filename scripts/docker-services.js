@@ -58,6 +58,10 @@ function main() {
 
   const profiles = Object.entries(MODE_TO_PROFILE)
     .filter(([envVar]) => env[envVar] === "local")
+    // With VECTOR_STORE=atlas the vectors are in MongoDB instead
+    .filter(
+      ([envVar]) => envVar !== "QDRANT_MODE" || env.VECTOR_STORE !== "atlas",
+    )
     .map(([, profile]) => profile);
 
   if (profiles.length === 0) {

@@ -55,6 +55,10 @@ MONGODB_LOCAL_URI=mongodb://localhost:27017/documind
 MONGODB_URI=mongodb+srv://user:password@your-cluster.mongodb.net/documind
 MONGODB_DB_NAME=documind
 
+# Where chunk text and vectors are kept: "qdrant" | "atlas" (in the MongoDB
+# above, which must then be Atlas; the QDRANT_* settings are ignored)
+VECTOR_STORE=qdrant
+
 # Qdrant Vector Database
 # Mode: "local" (Docker Desktop, http://localhost:6333) | "cloud" (uses QDRANT_URL + QDRANT_API_KEY)
 QDRANT_MODE=local
@@ -163,6 +167,8 @@ curl http://localhost:6333/healthz
 
 **Cloud (Qdrant Cloud):**
 
+Qdrant asks for a credit card even for a free cluster. Without one, use [Atlas Vector Search](#atlas-vector-search-instead-of-qdrant-cloud).
+
 1. Create a free cluster at [cloud.qdrant.io](https://cloud.qdrant.io)
 2. Copy the cluster URL and API key
 
@@ -172,6 +178,23 @@ QDRANT_MODE=cloud
 QDRANT_URL=https://your-instance.cloud.qdrant.io:6333
 QDRANT_API_KEY=your_qdrant_api_key
 ```
+
+### Atlas Vector Search, instead of Qdrant Cloud
+
+MongoDB Atlas can hold the chunk text and vectors too, so an online setup needs one service less. Qdrant stays the default and the simplest choice for development.
+
+Set in `.env.local`:
+```env
+MONGODB_MODE=cloud
+MONGODB_URI=mongodb+srv://user:password@your-cluster.mongodb.net/documind
+VECTOR_STORE=atlas
+```
+Then run `npm run db:init`, which creates the `document_chunks` collection and its search index, `chunk_vectors`. Building the index can take a minute or two.
+
+- **It needs Atlas.** The plain MongoDB container can't search vectors. To try it locally, run `npm run docker:atlas`, which starts MongoDB's Atlas Local image on port 27018, and set `MONGODB_MODE=local` and `MONGODB_LOCAL_URI=mongodb://localhost:27018/documind?directConnection=true`. That container has no volume, so removing it deletes its data.
+- **Free clusters hold 0.5 GB,** shared with the app's other data. See [Production notes](#production-notes) for how much fits.
+- **Switching stores doesn't move the vectors.** Upload the documents again.
+- Search compares the question with every chunk of the user, so results are the same as an exact search.
 
 ### Neo4j — Local or Cloud
 
@@ -341,6 +364,7 @@ The default for all six is `cloud` when the variable is unset in code — the sh
 - Point your uptime monitor at `/api/health`. It answers 200 when the app can reach MongoDB, Qdrant, Neo4j and file storage, and 503 when it can't. The reason is only in the server's logs. It doesn't check the AI provider.
 - Run `npm run usage` with the production settings to see the AI tokens and estimated cost per user and per task, by default for the last 30 days (`-- --days=7` for another period). Embedding tokens are estimated, since Gemini doesn't report them, and prices are in `lib/ai/prices.ts`. Records are deleted after 400 days, or with the account.
 - In production the server logs one JSON object per line, with `level`, `time`, `message` and IDs or counts. Set an alert on `"level":"error"`. Logs never hold document text or questions.
+- With `VECTOR_STORE=atlas` on a free Atlas cluster, storage runs out first: a chunk of 150 words takes about 4 to 5 KB, so 0.5 GB holds at most around 100,000 chunks for all users together. Lower `MAX_DOCUMENTS_PER_USER` and `MAX_STORAGE_MB_PER_USER` to match, and watch the storage chart in Atlas.
 - `docker-compose.yml` is for development. Its passwords are public, so its ports only accept connections from the same machine.
 - The security headers, in `lib/security-headers.ts`, are fixed when the app is built. Rebuild after changing `NEXT_PUBLIC_AUTH_MODE` or the Clerk publishable key.
 - Documents are processed inside the web app after the upload response is sent, so the host must allow long-running requests. Processing carries on after a restart.
@@ -393,6 +417,12 @@ If chat or search quotes a document you deleted, or you deleted documents while 
 npm run vectors:orphans              # list them
 npm run vectors:orphans -- --delete  # remove them
 ```
+
+### Atlas Vector Search Errors
+
+1. **"The Atlas vector index isn't ready"** — run `npm run db:init` and wait for it to finish. `/api/health` answers 503 until then.
+2. **An error about `$vectorSearch`, `listSearchIndexes` or search not being enabled** — the app is connected to a plain MongoDB server. Use Atlas, or `npm run docker:atlas`.
+3. **"The Atlas vector index holds N-dimension vectors"** — the embedding size changed. Delete the `document_chunks` collection, run `npm run db:init` and upload the documents again.
 
 ### Neo4j Connection Errors
 

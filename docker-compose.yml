@@ -10,6 +10,14 @@ services:
       - mongodb_data:/data/db
     restart: unless-stopped
 
+  # MongoDB with Atlas Vector Search, to test VECTOR_STORE=atlas. The tests only
+  # keep temporary data in it, so it has no volume.
+  atlas:
+    image: mongodb/mongodb-atlas-local:8.0.40 # Atlas's free clusters run 8.0
+    profiles: ["atlas"]
+    ports:
+      - "127.0.0.1:27018:27017"
+
   qdrant:
     image: qdrant/qdrant:v1.21.0
     profiles: ["qdrant"]

@@ -5,7 +5,7 @@ import {
   getDocumentsCollection,
 } from "./db/mongodb";
 import { deleteUserGraph } from "./db/neo4j";
-import { deleteUserVectors } from "./db/qdrant";
+import { deleteUserVectors } from "./db/vectors";
 import { deleteUserFiles } from "./storage/s3";
 
 // Longer than any request or session token still in use can last

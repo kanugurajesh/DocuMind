@@ -9,15 +9,20 @@ import { recordUsage } from "./ai/usage";
 // the real local databases, because the filters are part of the queries. Only
 // the session and the AI provider are replaced.
 //
-// Needs `npm run docker:up`. Without the databases the tests are skipped, except
+// Runs with Qdrant, and from access.atlas.test.ts with Atlas Vector Search.
+//
+// Needs `npm run docker:up`, and `npm run docker:atlas` for Atlas. Without the databases the tests are skipped, except
 // in CI, where that is an error.
 
 // Never the cloud services, whatever the environment says, and never the data
 // of the local app: only Neo4j is shared, where the user IDs are new each time
 const run = randomUUID();
+const withAtlas = process.env.VECTOR_STORE === "atlas";
 Object.assign(process.env, {
   MONGODB_MODE: "local",
-  MONGODB_LOCAL_URI: "mongodb://localhost:27017/?serverSelectionTimeoutMS=3000",
+  MONGODB_LOCAL_URI: withAtlas
+    ? "mongodb://localhost:27018/?directConnection=true&serverSelectionTimeoutMS=3000"
+    : "mongodb://localhost:27017/?serverSelectionTimeoutMS=3000",
   MONGODB_DB_NAME: `documind_test_${run}`,
   QDRANT_MODE: "local",
   QDRANT_COLLECTION: `documind_test_${run}`,
@@ -76,6 +81,7 @@ const load = async () => ({
   mongodb: await import("./db/mongodb"),
   neo4j: await import("./db/neo4j"),
   qdrant: await import("./db/qdrant"),
+  vectors: await import("./db/vectors"),
   s3: await import("./storage/s3"),
   documentsRoute: await import("@/app/api/documents/route"),
   documentRoute: await import("@/app/api/documents/[docId]/route"),
@@ -131,7 +137,7 @@ async function addDocuments(owner: string, text: string) {
       uploadedAt: new Date(),
       processingStatus: "failed", // so that it could be processed again
     });
-    await app.qdrant.insertVectors([
+    await app.vectors.insertVectors([
       {
         id: chunkId,
         vector: [1, 0, 0],
@@ -172,7 +178,7 @@ async function snapshot(owner: string) {
       { owner },
     );
     const vectors = await Promise.all(
-      records.map(({ docId }) => app.qdrant.getDocumentChunks(docId, owner)),
+      records.map(({ docId }) => app.vectors.getDocumentChunks(docId, owner)),
     );
     const files = await app.s3.listUserFiles(owner);
     const usage = await app.mongodb.getAiUsageCollection();
@@ -192,8 +198,17 @@ let alices: string[];
 let bobs: string[];
 let bobBefore: Awaited<ReturnType<typeof snapshot>>;
 
+// The tests fill these stores and then delete them, so they must never be the
+// ones the local app uses
+function assertOwnStores() {
+  assert.equal(process.env.MONGODB_DB_NAME, `documind_test_${run}`);
+  assert.equal(app.qdrant.getCollectionName(), `documind_test_${run}`);
+  assert.equal(app.s3.getBucketName(), `documind-test-${run}`);
+}
+
 before(async () => {
   app = await load();
+  assertOwnStores();
   try {
     await app.init.initializeDatabases();
     running = true;
@@ -218,11 +233,14 @@ before(async () => {
 
 after(async () => {
   const { mongodb, neo4j, qdrant, s3 } = app;
+  assertOwnStores();
   // Each on its own, so that one failure doesn't leave the rest behind
   const results = await Promise.allSettled([
     neo4j.deleteUserGraph(ALICE),
     neo4j.deleteUserGraph(BOB),
-    qdrant.getQdrantClient().deleteCollection(qdrant.COLLECTION_NAME),
+    withAtlas // where the vectors go with the database, below
+      ? null
+      : qdrant.getQdrantClient().deleteCollection(qdrant.getCollectionName()),
     (async () => {
       for (const owner of [ALICE, BOB]) await s3.deleteUserFiles(owner);
       await s3
@@ -305,14 +323,14 @@ check("search only finds the user's own text", async () => {
   await assertPrivate(await find({ userId: BOB }), 403);
 
   // Search also drops text without a record in MongoDB, which would hide a
-  // missing filter in Qdrant
-  const vectors = await app.qdrant.searchVectors([1, 0, 0], ALICE, 100);
+  // missing filter in the vector search
+  const vectors = await app.vectors.searchVectors([1, 0, 0], ALICE, 100);
   assert.deepEqual(
     vectors.map(({ payload }) => payload?.userId),
     [ALICE, ALICE],
   );
   assert.deepEqual(
-    await app.qdrant.searchVectors([1, 0, 0], ALICE, 100, 0.2, bobs),
+    await app.vectors.searchVectors([1, 0, 0], ALICE, 100, 0.2, bobs),
     [],
   );
 });

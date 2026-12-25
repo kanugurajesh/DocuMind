@@ -5,7 +5,7 @@ import {
   deleteUserTopics,
   getUserDocuments,
 } from "../db/neo4j";
-import { getDocumentChunks } from "../db/qdrant";
+import { getDocumentChunks } from "../db/vectors";
 import { logError, logInfo } from "../log";
 import { chatOptions, getChatModel } from "./client";
 import { completeChat } from "./complete";

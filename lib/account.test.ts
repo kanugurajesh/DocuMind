@@ -78,14 +78,14 @@ const modules: Record<string, Record<string, unknown>> = {
       },
     }),
   },
-  "@/lib/db/qdrant": {
-    initializeQdrantCollection: async () => {},
+  "@/lib/db/vectors": {
+    initializeVectorStore: async () => {},
     insertVectors: async (points: Array<{ payload: Owned }>) => {
       step("insert");
       vectors.push(...points.map(({ payload }) => payload));
     },
     deleteUserVectors: async (userId: string) => {
-      step("qdrant");
+      step("vectors");
       vectors = vectors.filter((vector) => vector.userId !== userId);
     },
     deleteVectorsByDocId: async (docId: string, userId: string) => {
@@ -233,7 +233,7 @@ test("deleting an account needs a session", async () => {
 });
 
 for (const name of [
-  "qdrant",
+  "vectors",
   "neo4j",
   "storage",
   "mongodb",

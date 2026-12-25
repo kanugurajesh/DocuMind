@@ -1,5 +1,6 @@
 import { QdrantClient } from "@qdrant/js-client-rest";
 import { logError, logInfo } from "../log";
+import type { VectorOwner, VectorPoint, VectorStore } from "./vectors";
 
 let client: QdrantClient | null = null;
 
@@ -41,9 +42,11 @@ export async function testQdrantConnection(): Promise<boolean> {
   }
 }
 
-// Collection name for document chunks. Tests use their own.
-export const COLLECTION_NAME =
-  process.env.QDRANT_COLLECTION ?? "documind_chunks";
+// Collection name for document chunks. Tests use their own, so this is read on
+// each use: read once on import, a test could get the app's real collection.
+export function getCollectionName(): string {
+  return process.env.QDRANT_COLLECTION ?? "documind_chunks";
+}
 
 // Initialize collection with proper configuration
 export async function initializeQdrantCollection() {
@@ -54,12 +57,12 @@ export async function initializeQdrantCollection() {
     // Check if collection exists
     const collections = await client.getCollections();
     const collectionExists = collections.collections.some(
-      (col) => col.name === COLLECTION_NAME,
+      (col) => col.name === getCollectionName(),
     );
 
     if (!collectionExists) {
       // Create collection
-      await client.createCollection(COLLECTION_NAME, {
+      await client.createCollection(getCollectionName(), {
         vectors: {
           size: embeddingDimensions,
           distance: "Cosine",
@@ -71,12 +74,12 @@ export async function initializeQdrantCollection() {
       });
 
       // Create payload indexes for efficient filtering
-      await client.createPayloadIndex(COLLECTION_NAME, {
+      await client.createPayloadIndex(getCollectionName(), {
         field_name: "userId",
         field_schema: "keyword",
       });
 
-      await client.createPayloadIndex(COLLECTION_NAME, {
+      await client.createPayloadIndex(getCollectionName(), {
         field_name: "docId",
         field_schema: "keyword",
       });
@@ -121,7 +124,7 @@ export async function searchVectors(
   }
 
   try {
-    const { points } = await client.query(COLLECTION_NAME, {
+    const { points } = await client.query(getCollectionName(), {
       query: queryVector,
       limit,
       score_threshold: scoreThreshold,
@@ -146,7 +149,7 @@ export async function getDocumentChunks(
   let offset: string | number | undefined;
 
   do {
-    const page = await client.scroll(COLLECTION_NAME, {
+    const page = await client.scroll(getCollectionName(), {
       filter: {
         must: [
           { key: "docId", match: { value: docId } },
@@ -172,7 +175,7 @@ export async function getDocumentChunks(
 }
 
 // Insert vectors with user and document metadata
-export async function insertVectors(vectors: any[]) {
+export async function insertVectors(vectors: VectorPoint[]): Promise<void> {
   const client = getQdrantClient();
 
   try {
@@ -189,13 +192,12 @@ export async function insertVectors(vectors: any[]) {
       }
     }
 
-    const response = await client.upsert(COLLECTION_NAME, {
+    await client.upsert(getCollectionName(), {
       wait: true,
       points: vectors,
     });
 
     logInfo("Inserted vectors", { count: vectors.length });
-    return response;
   } catch (error) {
     logError("Error inserting vectors", error);
     throw error;
@@ -225,7 +227,7 @@ async function deleteVectors(
   const client = getQdrantClient();
 
   try {
-    await client.delete(COLLECTION_NAME, {
+    await client.delete(getCollectionName(), {
       wait: true, // otherwise Qdrant replies before deleting anything
       filter: { must },
     });
@@ -233,19 +235,47 @@ async function deleteVectors(
     // No collection means nothing was ever stored. Ask Qdrant to confirm it: a
     // wrong URL or a proxy in front of a stopped server also answers 404.
     if ((error as { status?: number })?.status === 404) {
-      const { exists } = await client.collectionExists(COLLECTION_NAME);
+      const { exists } = await client.collectionExists(getCollectionName());
       if (!exists) return;
     }
     throw error;
   }
 }
 
-export default {
-  getQdrantClient,
-  initializeQdrantCollection,
-  searchVectors,
+// Every document that has vectors, of all users
+async function getVectorOwners(): Promise<VectorOwner[]> {
+  const client = getQdrantClient();
+  const owners = new Map<string, VectorOwner>();
+  let offset: string | number | undefined;
+
+  do {
+    const page = await client.scroll(getCollectionName(), {
+      limit: 1000,
+      offset,
+      with_payload: ["docId", "userId"],
+      with_vector: false,
+    });
+    for (const { payload } of page.points) {
+      const docId = String(payload?.docId);
+      const userId = String(payload?.userId);
+      const key = JSON.stringify([docId, userId]);
+      const owner = owners.get(key) ?? { docId, userId, vectors: 0 };
+      owner.vectors++;
+      owners.set(key, owner);
+    }
+    offset = (page.next_page_offset ?? undefined) as typeof offset;
+  } while (offset !== undefined);
+
+  return [...owners.values()];
+}
+
+export const qdrantStore: VectorStore = {
+  initialize: initializeQdrantCollection,
+  check: () => getQdrantClient().getCollections(),
+  search: searchVectors,
   getDocumentChunks,
-  insertVectors,
-  deleteVectorsByDocId,
-  deleteUserVectors,
+  insert: insertVectors,
+  deleteByDocId: deleteVectorsByDocId,
+  deleteByUser: deleteUserVectors,
+  getOwners: getVectorOwners,
 };

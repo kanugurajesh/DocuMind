@@ -29,6 +29,7 @@ jobs:
       - run: npm run docker:up
         env:
           AI_MODE: cloud
+      - run: npm run docker:atlas
       - name: Wait for the databases and prepare them
         run: timeout 120 sh -c 'until npm run db:init; do sleep 3; done'
       - run: npm test

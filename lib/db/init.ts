@@ -3,15 +3,15 @@ import { logError, logInfo } from "../log";
 import { getBucketName, getS3Client, initializeBucket } from "../storage/s3";
 import { connectToDatabase, ensureIndexes } from "./mongodb";
 import { getSession, initializeNeo4jConstraints } from "./neo4j";
-import { getQdrantClient, initializeQdrantCollection } from "./qdrant";
+import { checkVectorStore, initializeVectorStore } from "./vectors";
 
 // Create the indexes, collection, constraints and bucket the app needs. Safe to
 // repeat. Run by `npm run db:init`.
 export async function initializeDatabases() {
   await ensureIndexes();
   logInfo("MongoDB indexes ready");
-  await initializeQdrantCollection();
-  logInfo("Qdrant collection ready");
+  await initializeVectorStore();
+  logInfo("Vector store ready");
   await initializeNeo4jConstraints();
   await initializeBucket();
 }
@@ -20,7 +20,7 @@ const CHECK_TIMEOUT_MS = 3000;
 
 const CHECKS: Record<string, () => Promise<unknown>> = {
   MongoDB: async () => (await connectToDatabase()).db.command({ ping: 1 }),
-  Qdrant: () => getQdrantClient().getCollections(),
+  Vectors: checkVectorStore,
   Neo4j: async () => {
     const session = getSession();
     try {

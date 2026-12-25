@@ -22,9 +22,9 @@ before(async () => {
         db: { command: () => answer("mongodb") },
       }),
     },
-    "@/lib/db/qdrant": {
-      initializeQdrantCollection: async () => {},
-      getQdrantClient: () => ({ getCollections: () => answer("qdrant") }),
+    "@/lib/db/vectors": {
+      initializeVectorStore: async () => {},
+      checkVectorStore: () => answer("vectors"),
     },
     "@/lib/db/neo4j": {
       initializeNeo4jConstraints: async () => {},
@@ -63,7 +63,7 @@ test("it answers ok when every store does", async () => {
   assert.equal(checks, 4);
 });
 
-for (const name of ["mongodb", "qdrant", "neo4j", "storage"]) {
+for (const name of ["mongodb", "vectors", "neo4j", "storage"]) {
   test(`it answers 503 without the reason when ${name} is down`, async () => {
     failing = name;
     const response = await GET();

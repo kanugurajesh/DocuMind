@@ -74,7 +74,7 @@ const modules: Record<string, Record<string, unknown>> = {
   "@/lib/limits": { limitRequests: async () => null },
   "@/lib/db/mongodb": { getDocumentsCollection: async () => documents },
   "@/lib/db/neo4j": { deleteDocumentGraph: async () => {} },
-  "@/lib/db/qdrant": { deleteVectorsByDocId: async () => {} },
+  "@/lib/db/vectors": { deleteVectorsByDocId: async () => {} },
   "@/lib/storage/s3": { deleteFile: async () => {} },
   "@/workflows/process-document": { processDocument: async () => {} },
   "workflow/errors": { HookConflictError, HookNotFoundError },
