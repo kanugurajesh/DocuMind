@@ -31,10 +31,12 @@ export default function GraphPage() {
   useEffect(() => {
     if (!toolsOpen) return;
     const close = (event: MouseEvent) => {
-      if (!toolsRef.current?.contains(event.target as Node)) setToolsOpen(false);
+      if (!toolsRef.current?.contains(event.target as Node))
+        setToolsOpen(false);
     };
     document.addEventListener("click", close, { capture: true });
-    return () => document.removeEventListener("click", close, { capture: true });
+    return () =>
+      document.removeEventListener("click", close, { capture: true });
   }, [toolsOpen]);
 
   const fetchGraphData = useCallback(async () => {
@@ -173,22 +175,25 @@ export default function GraphPage() {
     }
   };
 
-  const handleEdgeClick = (_edgeId: string) => {
-  };
+  const handleEdgeClick = (_edgeId: string) => {};
 
   const filteredGraphData = useMemo(() => {
     if (!graphData) return null;
     // Split co-occurrence edges out — they explode into a full mesh
-    const coocEdges = graphData.edges.filter(e => e.type === "COOCCURS_WITH");
-    const otherEdges = graphData.edges.filter(e => e.type !== "COOCCURS_WITH");
+    const coocEdges = graphData.edges.filter((e) => e.type === "COOCCURS_WITH");
+    const otherEdges = graphData.edges.filter(
+      (e) => e.type !== "COOCCURS_WITH",
+    );
 
     let visibleCoocEdges: typeof coocEdges = [];
     if (filters.showCooccurrence) {
       // Keep only the top 3 strongest co-occurrence edges per node to prevent the full mesh
       const nodeCoocCount = new Map<string, number>();
       visibleCoocEdges = [...coocEdges]
-        .sort((a, b) => ((b as any).confidence || 0) - ((a as any).confidence || 0))
-        .filter(e => {
+        .sort(
+          (a, b) => ((b as any).confidence || 0) - ((a as any).confidence || 0),
+        )
+        .filter((e) => {
           const srcCount = nodeCoocCount.get(e.startNodeId) || 0;
           const tgtCount = nodeCoocCount.get(e.endNodeId) || 0;
           if (srcCount >= 3 || tgtCount >= 3) return false;
@@ -268,62 +273,136 @@ export default function GraphPage() {
             </div>
           </div>
 
-            {/* Toolbar */}
+          {/* Toolbar */}
           <div className="flex items-center gap-2">
             {/* Refresh */}
             <button
+              type="button"
               onClick={fetchGraphData}
               disabled={loading}
               title="Refresh"
               className="bg-background border border-border text-muted-foreground hover:text-foreground hover:border-ledger p-2 rounded-sm transition-colors"
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              <svg
+                aria-hidden="true"
+                className="w-4 h-4"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                />
               </svg>
             </button>
 
             {/* Tools dropdown */}
             <div className="relative" ref={toolsRef}>
               <button
-                onClick={() => setToolsOpen(v => !v)}
+                type="button"
+                onClick={() => setToolsOpen((v) => !v)}
                 disabled={loading}
                 className="bg-background border border-border text-muted-foreground hover:text-foreground hover:border-ledger flex items-center gap-1.5 px-3 py-2 rounded-sm transition-colors text-sm font-medium"
               >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                <svg
+                  aria-hidden="true"
+                  className="w-4 h-4"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"
+                  />
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
+                  />
                 </svg>
                 Tools
               </button>
               {toolsOpen && (
                 <div className="absolute left-0 top-full mt-1 bg-popover border border-border shadow-[2px_2px_0_0_var(--color-border)] rounded-sm py-1 z-20 min-w-48">
                   <button
-                    onClick={() => { triggerEntityClustering(); setToolsOpen(false); }}
+                    type="button"
+                    onClick={() => {
+                      triggerEntityClustering();
+                      setToolsOpen(false);
+                    }}
                     disabled={loading}
                     className="w-full text-left px-4 py-2.5 text-sm text-foreground hover:bg-accent flex items-center gap-2"
                   >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14-4l3 3-3 3M9 8l3 3-3 3" />
+                    <svg
+                      aria-hidden="true"
+                      className="w-4 h-4"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M19 11H5m14-4l3 3-3 3M9 8l3 3-3 3"
+                      />
                     </svg>
                     Cluster Entities
                   </button>
                   <button
-                    onClick={() => { triggerDocumentSimilarity(); setToolsOpen(false); }}
+                    type="button"
+                    onClick={() => {
+                      triggerDocumentSimilarity();
+                      setToolsOpen(false);
+                    }}
                     disabled={loading}
                     className="w-full text-left px-4 py-2.5 text-sm text-foreground hover:bg-accent flex items-center gap-2"
                   >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    <svg
+                      aria-hidden="true"
+                      className="w-4 h-4"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                      />
                     </svg>
                     Analyze Doc Similarity
                   </button>
                   <button
-                    onClick={() => { triggerTopicModeling(); setToolsOpen(false); }}
+                    type="button"
+                    onClick={() => {
+                      triggerTopicModeling();
+                      setToolsOpen(false);
+                    }}
                     disabled={loading}
                     className="w-full text-left px-4 py-2.5 text-sm text-foreground hover:bg-accent flex items-center gap-2"
                   >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
+                    <svg
+                      aria-hidden="true"
+                      className="w-4 h-4"
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeWidth={2}
+                        d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"
+                      />
                     </svg>
                     Extract Topics
                   </button>
@@ -333,11 +412,23 @@ export default function GraphPage() {
 
             {/* Filters toggle */}
             <button
-              onClick={() => setSidebarOpen(v => !v)}
+              type="button"
+              onClick={() => setSidebarOpen((v) => !v)}
               className={`flex items-center gap-1.5 px-3 py-2 rounded-sm transition-colors text-sm font-medium border ${sidebarOpen ? "bg-accent border-accent-foreground/30 text-accent-foreground" : "bg-background border-border text-muted-foreground hover:text-foreground hover:border-ledger"}`}
             >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2a1 1 0 01-.293.707L13 13.414V19a1 1 0 01-.553.894l-4 2A1 1 0 017 21v-7.586L3.293 6.707A1 1 0 013 6V4z" />
+              <svg
+                aria-hidden="true"
+                className="w-4 h-4"
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2a1 1 0 01-.293.707L13 13.414V19a1 1 0 01-.553.894l-4 2A1 1 0 017 21v-7.586L3.293 6.707A1 1 0 013 6V4z"
+                />
               </svg>
               Filters
             </button>
@@ -357,6 +448,7 @@ export default function GraphPage() {
           <div className="mb-6 border border-destructive/50 bg-stamp-tint p-4">
             <div className="flex">
               <svg
+                aria-hidden="true"
                 className="h-5 w-5 text-destructive"
                 viewBox="0 0 20 20"
                 fill="currentColor"
@@ -368,14 +460,20 @@ export default function GraphPage() {
                 />
               </svg>
               <div className="ml-3">
-                <h3 className="text-sm font-semibold text-destructive">Error</h3>
-                <p className="text-sm text-destructive/90 mt-1 font-medium">{error}</p>
+                <h3 className="text-sm font-semibold text-destructive">
+                  Error
+                </h3>
+                <p className="text-sm text-destructive/90 mt-1 font-medium">
+                  {error}
+                </p>
               </div>
               <button
+                type="button"
                 onClick={() => setError(null)}
                 className="ml-auto flex-shrink-0 text-destructive hover:bg-destructive/10 rounded-sm p-1 transition-colors"
               >
                 <svg
+                  aria-hidden="true"
                   className="h-5 w-5"
                   viewBox="0 0 20 20"
                   fill="currentColor"
@@ -391,212 +489,258 @@ export default function GraphPage() {
           </div>
         )}
 
-        <div className={`grid grid-cols-1 gap-6 ${panelOpen ? "lg:grid-cols-4" : ""}`}>
+        <div
+          className={`grid grid-cols-1 gap-6 ${panelOpen ? "lg:grid-cols-4" : ""}`}
+        >
           {/* Filters Sidebar */}
-          {panelOpen && <div className="lg:col-span-1">
-            {sidebarOpen && <div className="card-index p-6">
-              <h3 className="font-display text-lg font-semibold text-enhanced mb-4">
-                Filters
-              </h3>
+          {panelOpen && (
+            <div className="lg:col-span-1">
+              {sidebarOpen && (
+                <div className="card-index p-6">
+                  <h3 className="font-display text-lg font-semibold text-enhanced mb-4">
+                    Filters
+                  </h3>
 
-              {/* Entity Type Filters */}
-              <div className="mb-6">
-                <h4 className="catalog-number mb-3">Entity Types</h4>
-                <div className="space-y-2">
-                  {[
-                    "PERSON",
-                    "ORGANIZATION",
-                    "LOCATION",
-                    "DATE",
-                    "MONEY",
-                    "OTHER",
-                  ].map((type) => (
-                    <label key={type} className="flex items-center p-2 hover:bg-accent transition-colors cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={filters.entityTypes.includes(type)}
-                        onChange={() => toggleEntityTypeFilter(type)}
-                        className="rounded-sm border-input accent-primary focus:ring-ring"
-                      />
-                      <span className="ml-3 text-sm text-foreground capitalize font-medium">
-                        {type.toLowerCase()}
-                      </span>
+                  {/* Entity Type Filters */}
+                  <div className="mb-6">
+                    <h4 className="catalog-number mb-3">Entity Types</h4>
+                    <div className="space-y-2">
+                      {[
+                        "PERSON",
+                        "ORGANIZATION",
+                        "LOCATION",
+                        "DATE",
+                        "MONEY",
+                        "OTHER",
+                      ].map((type) => (
+                        <label
+                          key={type}
+                          className="flex items-center p-2 hover:bg-accent transition-colors cursor-pointer"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={filters.entityTypes.includes(type)}
+                            onChange={() => toggleEntityTypeFilter(type)}
+                            className="rounded-sm border-input accent-primary focus:ring-ring"
+                          />
+                          <span className="ml-3 text-sm text-foreground capitalize font-medium">
+                            {type.toLowerCase()}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Max Nodes */}
+                  <div className="mb-6">
+                    <label
+                      htmlFor="max-nodes"
+                      className="catalog-number block mb-3"
+                    >
+                      Max Nodes
                     </label>
-                  ))}
-                </div>
-              </div>
-
-              {/* Max Nodes */}
-              <div className="mb-6">
-                <label className="catalog-number block mb-3">Max Nodes</label>
-                <select
-                  value={filters.maxNodes}
-                  onChange={(e) =>
-                    setFilters((prev) => ({
-                      ...prev,
-                      maxNodes: parseInt(e.target.value, 10),
-                    }))
-                  }
-                  className="w-full rounded-sm border-input focus:border-ring focus:ring-ring bg-background font-medium text-foreground"
-                >
-                  <option value={50}>50</option>
-                  <option value={100}>100</option>
-                  <option value={200}>200</option>
-                  <option value={500}>500</option>
-                </select>
-              </div>
-
-              {/* Display Options */}
-              <div className="mb-6">
-                <h4 className="catalog-number mb-3">Display Options</h4>
-                <div className="space-y-2">
-                  <label className="flex items-center p-2 hover:bg-accent transition-colors cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={filters.showNodeLabels}
+                    <select
+                      id="max-nodes"
+                      value={filters.maxNodes}
                       onChange={(e) =>
                         setFilters((prev) => ({
                           ...prev,
-                          showNodeLabels: e.target.checked,
+                          maxNodes: parseInt(e.target.value, 10),
                         }))
                       }
-                      className="rounded-sm border-input accent-primary focus:ring-ring"
-                    />
-                    <span className="ml-3 text-sm text-foreground font-medium">
-                      Show node names
-                    </span>
-                  </label>
-                  <label className="flex items-center p-2 hover:bg-accent transition-colors cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={filters.showChunks}
-                      onChange={(e) =>
-                        setFilters((prev) => ({
-                          ...prev,
-                          showChunks: e.target.checked,
-                        }))
-                      }
-                      className="rounded-sm border-input accent-primary focus:ring-ring"
-                    />
-                    <span className="ml-3 text-sm text-foreground font-medium">
-                      Show chunk nodes
-                    </span>
-                  </label>
-                  <label className="flex items-center p-2 hover:bg-accent transition-colors cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={filters.showCooccurrence}
-                      onChange={(e) =>
-                        setFilters((prev) => ({
-                          ...prev,
-                          showCooccurrence: e.target.checked,
-                        }))
-                      }
-                      className="rounded-sm border-input accent-primary focus:ring-ring"
-                    />
-                    <span className="ml-3 text-sm text-foreground font-medium">
-                      Show co-occurrence
-                    </span>
-                  </label>
-                </div>
-                <div className="mt-3 p-3 bg-secondary/50 border border-border">
-                  <p className="text-xs text-muted-foreground">
-                    Tip: keep labels off for a cleaner view. Hover over a
-                    connection to see its type.
-                  </p>
-                </div>
-              </div>
+                      className="w-full rounded-sm border-input focus:border-ring focus:ring-ring bg-background font-medium text-foreground"
+                    >
+                      <option value={50}>50</option>
+                      <option value={100}>100</option>
+                      <option value={200}>200</option>
+                      <option value={500}>500</option>
+                    </select>
+                  </div>
 
-              {/* Graph Stats */}
-              {filteredGraphData && (
-                <div className="rule-ledger pt-4">
-                  <h4 className="catalog-number mb-3">Graph Statistics</h4>
+                  {/* Display Options */}
+                  <div className="mb-6">
+                    <h4 className="catalog-number mb-3">Display Options</h4>
+                    <div className="space-y-2">
+                      <label className="flex items-center p-2 hover:bg-accent transition-colors cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={filters.showNodeLabels}
+                          onChange={(e) =>
+                            setFilters((prev) => ({
+                              ...prev,
+                              showNodeLabels: e.target.checked,
+                            }))
+                          }
+                          className="rounded-sm border-input accent-primary focus:ring-ring"
+                        />
+                        <span className="ml-3 text-sm text-foreground font-medium">
+                          Show node names
+                        </span>
+                      </label>
+                      <label className="flex items-center p-2 hover:bg-accent transition-colors cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={filters.showChunks}
+                          onChange={(e) =>
+                            setFilters((prev) => ({
+                              ...prev,
+                              showChunks: e.target.checked,
+                            }))
+                          }
+                          className="rounded-sm border-input accent-primary focus:ring-ring"
+                        />
+                        <span className="ml-3 text-sm text-foreground font-medium">
+                          Show chunk nodes
+                        </span>
+                      </label>
+                      <label className="flex items-center p-2 hover:bg-accent transition-colors cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={filters.showCooccurrence}
+                          onChange={(e) =>
+                            setFilters((prev) => ({
+                              ...prev,
+                              showCooccurrence: e.target.checked,
+                            }))
+                          }
+                          className="rounded-sm border-input accent-primary focus:ring-ring"
+                        />
+                        <span className="ml-3 text-sm text-foreground font-medium">
+                          Show co-occurrence
+                        </span>
+                      </label>
+                    </div>
+                    <div className="mt-3 p-3 bg-secondary/50 border border-border">
+                      <p className="text-xs text-muted-foreground">
+                        Tip: keep labels off for a cleaner view. Hover over a
+                        connection to see its type.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Graph Stats */}
+                  {filteredGraphData && (
+                    <div className="rule-ledger pt-4">
+                      <h4 className="catalog-number mb-3">Graph Statistics</h4>
+                      <div className="space-y-1 text-sm">
+                        <div className="flex justify-between items-center p-2 border-b border-border">
+                          <span className="text-muted-foreground">Nodes</span>
+                          <span className="font-mono font-semibold text-foreground">
+                            {filteredGraphData.nodes.length}
+                          </span>
+                        </div>
+                        <div className="flex justify-between items-center p-2 border-b border-border">
+                          <span className="text-muted-foreground">Edges</span>
+                          <span className="font-mono font-semibold text-foreground">
+                            {filteredGraphData.edges.length}
+                          </span>
+                        </div>
+                        <div className="flex justify-between items-center p-2 border-b border-border">
+                          <span className="text-muted-foreground">
+                            Documents
+                          </span>
+                          <span className="font-mono font-semibold text-foreground">
+                            {shownDocuments}
+                            {(filteredGraphData.documentCount ?? 0) >
+                              shownDocuments &&
+                              ` of ${filteredGraphData.documentCount}`}
+                          </span>
+                        </div>
+                        <div className="flex justify-between items-center p-2">
+                          <span className="text-muted-foreground">
+                            Entities
+                          </span>
+                          <span className="font-mono font-semibold text-foreground">
+                            {
+                              filteredGraphData.nodes.filter(
+                                (n) => n.type === "Entity",
+                              ).length
+                            }
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Selected Node Info */}
+              {selectedNode && (
+                <div className={`card-index p-6 ${sidebarOpen ? "mt-6" : ""}`}>
+                  <div className="flex items-start justify-between mb-4">
+                    <h3 className="font-display text-lg font-semibold text-enhanced">
+                      Node Details
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedNode(null)}
+                      className="text-sm text-muted-foreground hover:text-foreground"
+                    >
+                      Close
+                    </button>
+                  </div>
                   <div className="space-y-1 text-sm">
                     <div className="flex justify-between items-center p-2 border-b border-border">
-                      <span className="text-muted-foreground">Nodes</span>
-                      <span className="font-mono font-semibold text-foreground">{filteredGraphData.nodes.length}</span>
-                    </div>
-                    <div className="flex justify-between items-center p-2 border-b border-border">
-                      <span className="text-muted-foreground">Edges</span>
-                      <span className="font-mono font-semibold text-foreground">{filteredGraphData.edges.length}</span>
-                    </div>
-                    <div className="flex justify-between items-center p-2 border-b border-border">
-                      <span className="text-muted-foreground">Documents</span>
+                      <span className="text-muted-foreground">Type</span>
                       <span className="font-mono font-semibold text-foreground">
-                        {shownDocuments}
-                        {(filteredGraphData.documentCount ?? 0) > shownDocuments &&
-                          ` of ${filteredGraphData.documentCount}`}
+                        {selectedNode.type}
                       </span>
                     </div>
-                    <div className="flex justify-between items-center p-2">
-                      <span className="text-muted-foreground">Entities</span>
-                      <span className="font-mono font-semibold text-foreground">
-                        {filteredGraphData.nodes.filter((n) => n.type === "Entity").length}
+                    <div className="flex justify-between items-center p-2 border-b border-border">
+                      <span className="text-muted-foreground">ID</span>
+                      <span className="font-mono text-xs text-muted-foreground truncate max-w-32">
+                        {selectedNode.id}
                       </span>
                     </div>
+                    {selectedNode.type === "Document" && (
+                      <div className="flex justify-between items-center p-2 border-b border-border">
+                        <span className="text-muted-foreground">Filename</span>
+                        <span className="font-semibold text-foreground truncate max-w-32">
+                          {selectedNode.filename}
+                        </span>
+                      </div>
+                    )}
+                    {selectedNode.type === "Entity" && (
+                      <>
+                        <div className="flex justify-between items-center p-2 border-b border-border">
+                          <span className="text-muted-foreground">Name</span>
+                          <span className="font-semibold text-foreground">
+                            {selectedNode.name}
+                          </span>
+                        </div>
+                        <div className="flex justify-between items-center p-2">
+                          <span className="text-muted-foreground">
+                            Category
+                          </span>
+                          <span className="font-semibold text-foreground">
+                            {selectedNode.category}
+                          </span>
+                        </div>
+                      </>
+                    )}
+                    {selectedNode.type === "Topic" && (
+                      <div className="p-2">
+                        <p className="font-semibold text-foreground">
+                          {selectedNode.name}
+                        </p>
+                        <p className="text-muted-foreground mt-1">
+                          {selectedNode.description}
+                        </p>
+                      </div>
+                    )}
+                    {selectedNode.type === "Chunk" && (
+                      <div className="flex justify-between items-center p-2">
+                        <span className="text-muted-foreground">Index</span>
+                        <span className="font-semibold text-foreground">
+                          {selectedNode.chunkIndex}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
-            </div>}
-
-            {/* Selected Node Info */}
-            {selectedNode && (
-              <div className={`card-index p-6 ${sidebarOpen ? "mt-6" : ""}`}>
-                <div className="flex items-start justify-between mb-4">
-                  <h3 className="font-display text-lg font-semibold text-enhanced">
-                    Node Details
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedNode(null)}
-                    className="text-sm text-muted-foreground hover:text-foreground"
-                  >
-                    Close
-                  </button>
-                </div>
-                <div className="space-y-1 text-sm">
-                  <div className="flex justify-between items-center p-2 border-b border-border">
-                    <span className="text-muted-foreground">Type</span>
-                    <span className="font-mono font-semibold text-foreground">{selectedNode.type}</span>
-                  </div>
-                  <div className="flex justify-between items-center p-2 border-b border-border">
-                    <span className="text-muted-foreground">ID</span>
-                    <span className="font-mono text-xs text-muted-foreground truncate max-w-32">{selectedNode.id}</span>
-                  </div>
-                  {selectedNode.type === "Document" && (
-                    <div className="flex justify-between items-center p-2 border-b border-border">
-                      <span className="text-muted-foreground">Filename</span>
-                      <span className="font-semibold text-foreground truncate max-w-32">{selectedNode.filename}</span>
-                    </div>
-                  )}
-                  {selectedNode.type === "Entity" && (
-                    <>
-                      <div className="flex justify-between items-center p-2 border-b border-border">
-                        <span className="text-muted-foreground">Name</span>
-                        <span className="font-semibold text-foreground">{selectedNode.name}</span>
-                      </div>
-                      <div className="flex justify-between items-center p-2">
-                        <span className="text-muted-foreground">Category</span>
-                        <span className="font-semibold text-foreground">{selectedNode.category}</span>
-                      </div>
-                    </>
-                  )}
-                  {selectedNode.type === "Topic" && (
-                    <div className="p-2">
-                      <p className="font-semibold text-foreground">{selectedNode.name}</p>
-                      <p className="text-muted-foreground mt-1">{selectedNode.description}</p>
-                    </div>
-                  )}
-                  {selectedNode.type === "Chunk" && (
-                    <div className="flex justify-between items-center p-2">
-                      <span className="text-muted-foreground">Index</span>
-                      <span className="font-semibold text-foreground">{selectedNode.chunkIndex}</span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>}
+            </div>
+          )}
 
           {/* Graph Visualization */}
           <div className={panelOpen ? "lg:col-span-3" : "col-span-full"}>
@@ -615,6 +759,7 @@ export default function GraphPage() {
                   <div className="text-center">
                     <div className="w-16 h-16 mx-auto mb-6 rounded-sm border border-border bg-background flex items-center justify-center">
                       <svg
+                        aria-hidden="true"
                         className="h-8 w-8 icon-blue"
                         fill="none"
                         viewBox="0 0 24 24"
