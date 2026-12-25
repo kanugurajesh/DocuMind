@@ -11,18 +11,38 @@
 [![LLM](https://img.shields.io/badge/LLM-Gemini%20%2F%20Ollama-412991.svg)](#one-client-two-providers)
 [![License](https://img.shields.io/badge/License-Apache%202.0-green.svg)](LICENSE)
 
-[Results](#results) · [Quick start](#quick-start) · [Architecture](#architecture) · [Evaluation](eval/README.md) · [Setup guide](docs/setup.md)
+[**Live app**](https://docu-mind-nu.vercel.app) · [Demo](#demo) · [Results](#results) · [Quick start](#quick-start) · [Architecture](#architecture) · [Evaluation](eval/README.md) · [Setup guide](docs/setup.md)
 
 </div>
 
-![Chat answering a question that needed a second search, with the search it added and the cited passage marked beside it](images/document-chat-answer-sources.png)
+[![Documind's home page: a large headline over drifting pages, with the passages behind answers highlighted](images/landing-hero.png)](https://docu-mind-nu.vercel.app)
 
 Upload PDF, Word or text files and Documind does two things with them:
 
-1. **Answers questions with citations.** It searches your documents and answers only from what it finds. If a fact is missing, the model searches again before answering. In the screenshot, it first learned that the lantern kits come from Calder Bridge, then searched for that town's flood barrier.
+1. **Answers questions with citations.** It searches your documents and answers only from what it finds. If a fact is missing, the model searches again before answering. Every number in an answer opens the exact passage, marked in your own document.
 2. **Maps how they connect.** It extracts people, organizations and places into a knowledge graph you can explore, where documents that mention the same name are linked.
 
 The whole stack runs on a laptop with Docker, using either Gemini or a local model through Ollama.
+
+## Demo
+
+[![Watch the demo video](images/demo-poster.jpg)](docs/demo.mp4)
+
+*A 94-second tour with voice, recorded on a local copy with a made-up user and the sample documents. Loading times are shortened.*
+
+### Ask, then check the source
+
+The question below needs facts from more than one file. Documind first learned that the lantern kits come from Calder Bridge, then searched for that town's flood barrier. Clicking a number opens the passage beside the answer.
+
+![Chat answering a question that needed a second search, with the search it added and the cited passage marked beside it](images/document-chat-answer-sources.png)
+
+### Follow a name across files
+
+![The graph with the town of Pellworth selected, and dashed links to the three documents that mention it](images/knowledge-graph-selected.png)
+
+### Keep track of your files
+
+![The documents page with four processed files and a box to drop more](images/dashboard.png)
 
 ## Results
 
@@ -279,13 +299,17 @@ The paper texture on the home page is from [Poly Haven](https://polyhaven.com/a/
 <details>
 <summary>More screenshots</summary>
 
-| Dashboard | Landing page |
+| An example answer on the home page | How it works |
 |---|---|
-| ![Dashboard with four processed documents](images/dashboard.png) | ![Landing page](images/landing-hero.png) |
+| ![An answer joined by coloured threads to the three passages it came from](images/landing-demo.png) | ![Three drawn steps: add your files, ask in your own words, check the passage](images/landing-steps.png) |
 
-| Sign up | Sign in |
+| Names shared between files | Sign up |
 |---|---|
-| ![Sign up form](images/sign-up.png) | ![Sign in form](images/sign-in.png) |
+| ![Four files linked through the names they share](images/landing-features.png) | ![Sign up form](images/sign-up.png) |
+
+| Sign in | |
+|---|---|
+| ![Sign in form](images/sign-in.png) | |
 
 </details>
 
