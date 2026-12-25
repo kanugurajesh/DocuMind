@@ -1,12 +1,4 @@
 import { type ClassValue, clsx } from "clsx";
-import {
-  AlertCircle,
-  CheckCircle,
-  Clock,
-  File,
-  FileText,
-  Loader2,
-} from "lucide-react";
 import { twMerge } from "tailwind-merge";
 import type { Document } from "@/types";
 
@@ -32,8 +24,6 @@ export function formatDate(date: Date): string {
     year: "numeric",
     month: "short",
     day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
   }).format(new Date(date));
 }
 
@@ -44,42 +34,7 @@ export function isBeingProcessed(document: Document): boolean {
   );
 }
 
-export function getStatusVariant(
-  status: string,
-): "success" | "processing" | "destructive" | "warning" {
-  switch (status) {
-    case "completed":
-      return "success";
-    case "processing":
-      return "processing";
-    case "failed":
-      return "destructive";
-    default:
-      return "warning";
-  }
-}
-
-export function getStatusIcon(status: string) {
-  switch (status) {
-    case "completed":
-      return CheckCircle;
-    case "processing":
-      return Loader2;
-    case "failed":
-      return AlertCircle;
-    default:
-      return Clock;
-  }
-}
-
-export function getFileIcon(fileType: string) {
-  if (fileType.includes("pdf")) {
-    return { icon: FileText, className: "text-red-500" };
-  }
-
-  if (fileType.includes("word") || fileType.includes("document")) {
-    return { icon: FileText, className: "text-blue-500" };
-  }
-
-  return { icon: File, className: "text-muted-foreground" };
+export function getFileKind(fileType: string): "PDF" | "DOCX" | "TXT" {
+  if (fileType.includes("pdf")) return "PDF";
+  return fileType.includes("word") ? "DOCX" : "TXT";
 }

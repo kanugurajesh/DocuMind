@@ -5,10 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { type FormEvent, useState } from "react";
+import { Button } from "@/components/ui/button";
 
-const inputClass =
-  "w-full rounded-sm border border-input bg-background text-foreground px-3 py-2 text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-const labelClass = "block text-sm font-medium text-foreground mb-1";
+const inputClass = "field";
+const labelClass = "mb-1.5 block font-semibold";
 
 export function LocalSignUpForm() {
   const router = useRouter();
@@ -54,10 +54,10 @@ export function LocalSignUpForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
+    <form onSubmit={handleSubmit} className="space-y-5">
       {error && (
         <p
-          className="border border-destructive/50 bg-stamp-tint px-3 py-2 text-sm text-destructive"
+          className="enter rounded-lg bg-destructive-tint px-4 py-3 text-destructive"
           role="alert"
         >
           {error}
@@ -119,21 +119,16 @@ export function LocalSignUpForm() {
           onChange={(e) => setPassword(e.target.value)}
           className={inputClass}
         />
-        <p className="catalog-number mt-1">At least 8 characters</p>
+        <p className="mt-1.5 text-sm text-muted-foreground">
+          At least 8 characters
+        </p>
       </div>
-      <button
-        type="submit"
-        disabled={submitting}
-        className="w-full rounded-sm border border-primary bg-primary hover:bg-primary/85 disabled:opacity-60 text-primary-foreground text-sm font-medium py-2.5 transition-colors"
-      >
+      <Button type="submit" disabled={submitting} size="lg" className="w-full">
         {submitting ? "Creating account…" : "Sign up"}
-      </button>
-      <p className="text-sm text-center text-muted-foreground">
+      </Button>
+      <p className="text-center text-muted-foreground">
         Already have an account?{" "}
-        <Link
-          href="/sign-in"
-          className="text-foreground underline decoration-ledger font-medium"
-        >
+        <Link href="/sign-in" className="link font-semibold text-foreground">
           Sign in
         </Link>
       </p>

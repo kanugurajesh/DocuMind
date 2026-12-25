@@ -15,7 +15,7 @@
 
 </div>
 
-![Chat answering a question that needed a second search, with its searches and sources shown](images/document-chat-answer-sources.png)
+![Chat answering a question that needed a second search, with the search it added and the cited passage marked beside it](images/document-chat-answer-sources.png)
 
 Upload PDF, Word or text files and Documind does two things with them:
 
@@ -195,7 +195,7 @@ sequenceDiagram
 
 ### Knowledge graph
 
-![Knowledge graph of the four example documents, with shared places and suppliers between them](images/knowledge-graph-overview.png)
+![Knowledge graph of the four example documents, with the names they share and the topics found in them](images/knowledge-graph-overview.png)
 
 | Stage | When | What it does |
 |---|---|---|

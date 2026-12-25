@@ -76,7 +76,7 @@ export function DeleteAccountDialog({
           <div className="space-y-2">
             <label
               htmlFor="delete-account-confirmation"
-              className="text-sm font-medium"
+              className="block font-semibold"
             >
               Type "{CONFIRMATION}" to confirm
             </label>
@@ -87,12 +87,12 @@ export function DeleteAccountDialog({
               value={confirmation}
               onChange={(event) => setConfirmation(event.target.value)}
               disabled={deleting}
-              className="w-full rounded-sm border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+              className="field"
             />
           </div>
 
           {error && (
-            <p role="alert" className="text-sm text-destructive">
+            <p role="alert" className="text-destructive">
               {error}
             </p>
           )}

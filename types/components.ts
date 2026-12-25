@@ -9,24 +9,20 @@ import type {
 // Document Components
 export interface DocumentListProps {
   documents: Document[];
-  onDocumentDelete: (docId: string) => void;
+  onDocumentDelete: (docId: string) => Promise<void>;
   onDocumentReprocess: (docId: string) => Promise<void>;
-  onDocumentSelect?: (document: Document) => void;
-  onUploadClick?: () => void;
-  onSamplesDone?: (succeeded: boolean) => void;
-  loading?: boolean;
 }
 
-export interface DocumentCardProps {
+export interface DocumentRowProps {
   document: Document;
-  onDelete: (docId: string) => void;
+  onDelete: (docId: string) => Promise<void>;
   onReprocess: (docId: string) => Promise<void>;
-  onClick?: () => void;
 }
 
 export interface DocumentUploadProps {
   onUploadComplete: (document: Document) => void;
   onUploadError: (error: string) => void;
+  quiet?: boolean; // when adding files is not the main thing to do
   maxSizeKB?: number;
   acceptedTypes?: string[];
 }
@@ -36,20 +32,31 @@ export interface ChatInterfaceProps {
   // docIds limits the question to those documents
   onMessageSend: (message: string, docIds?: string[]) => void;
   onRetry: (messageId: string) => void;
+  onClear: () => void;
   messages: ChatMessage[];
   documents: Document[] | null; // null until loaded
   onSamplesDone: () => void;
   loading?: boolean;
 }
 
+// A passage picked from an answer
+export interface OpenSource {
+  source: SearchResult;
+  position: number; // the number it has in the answer, from 1
+  messageId: string;
+  claim: string; // what the answer says on its strength
+}
+
 export interface ChatMessageProps {
   message: ChatMessage;
-  onSourceClick: (source: SearchResult) => void;
+  onSourceClick: (source: OpenSource) => void;
+  openSource: OpenSource | null;
   onRetry?: (messageId: string) => void;
 }
 
 export interface ChatInputProps {
   onSend: (message: string) => void;
+  onClear?: () => void;
   disabled?: boolean;
   placeholder?: string;
 }
@@ -57,10 +64,9 @@ export interface ChatInputProps {
 // Graph Components
 export interface GraphVisualizationProps {
   graphData: GraphData;
-  onNodeClick?: (nodeId: string, nodeType: string) => void;
-  onEdgeClick?: (edgeId: string) => void;
-  height?: number;
-  width?: number;
+  selectedId: string | null;
+  onSelect: (nodeId: string | null) => void;
+  showNodeLabels: boolean;
 }
 
 export interface GraphControlsProps {

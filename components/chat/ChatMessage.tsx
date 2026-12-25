@@ -1,130 +1,122 @@
 "use client";
 
-import { Bot, Loader2, RotateCcw, Search, User } from "lucide-react";
+import { RotateCcw, Search } from "lucide-react";
 import { memo, useMemo, useState } from "react";
 import Markdown, { type Components } from "react-markdown";
+import { Reading } from "@/components/brand/reading";
 import { Button } from "@/components/ui/button";
 import { linkCitations } from "@/lib/citations";
-import type { ChatMessageProps, SearchResult } from "@/types";
-
-const formatTimestamp = (timestamp: Date) =>
-  new Intl.DateTimeFormat("en-US", {
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(timestamp));
+import { markerStyle } from "@/lib/markers";
+import { citingText, markPassage } from "@/lib/passage";
+import type { ChatMessageProps, OpenSource, SearchResult } from "@/types";
 
 export const ChatMessage = memo(function ChatMessage({
   message,
   onSourceClick,
+  openSource,
   onRetry,
 }: ChatMessageProps) {
   if (message.role === "user") {
     return (
-      <div className="flex gap-3 justify-end animate-fadeIn">
-        <div className="min-w-0 max-w-3xl p-4 bg-primary text-primary-foreground">
-          <div className="whitespace-pre-wrap break-words text-sm leading-relaxed">
-            {message.content}
-          </div>
-          <div className="text-xs mt-3 font-mono text-primary-foreground/70 text-right">
-            {formatTimestamp(message.timestamp)}
-          </div>
-        </div>
-        <div className="hidden sm:flex shrink-0 w-9 h-9 rounded-sm border border-border bg-secondary items-center justify-center">
-          <User className="h-4 w-4 text-secondary-foreground" />
-        </div>
-      </div>
+      <h2 className="enter whitespace-pre-wrap break-words pt-4 text-2xl font-bold leading-snug first:pt-0">
+        {message.content}
+      </h2>
     );
   }
 
   const pending = message.status === "pending";
   const searches = message.searches ?? [];
 
-  return (
-    <div className="flex gap-3 justify-start animate-fadeIn">
-      <div className="hidden sm:flex shrink-0 w-9 h-9 rounded-sm border border-border bg-primary items-center justify-center">
-        <Bot className="h-4 w-4 text-primary-foreground" />
-      </div>
-
+  if (message.status === "error") {
+    return (
       <div
-        className="min-w-0 max-w-3xl p-4 card-index text-foreground"
-        aria-live="polite"
-        aria-busy={pending}
+        role="alert"
+        className="enter flex flex-wrap items-center gap-4 rounded-lg bg-destructive-tint px-5 py-4 text-destructive"
       >
-        {message.status === "error" ? (
-          <div className="space-y-3">
-            <p className="text-sm leading-relaxed text-destructive">
-              {message.content}
-            </p>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => onRetry?.(message.id)}
-            >
-              <RotateCcw />
-              Try again
-            </Button>
-          </div>
-        ) : (
-          <>
-            {searches.length > 0 && (
-              <div className={message.content || pending ? "mb-4" : ""}>
-                <span className="catalog-number">ALSO SEARCHED FOR</span>
-                <ol className="mt-2 flex flex-wrap gap-2">
-                  {searches.map((search, index) => (
-                    <li
-                      // biome-ignore lint/suspicious/noArrayIndexKey: append-only list that can repeat a search
-                      key={index}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs border border-border bg-background animate-fadeIn"
-                    >
-                      <Search className="h-3 w-3 shrink-0 text-muted-foreground" />
-                      {search}
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            )}
-
-            {message.content ? (
-              <Answer
-                text={message.content}
-                sources={pending ? undefined : message.sources}
-                onSourceClick={onSourceClick}
-              />
-            ) : (
-              pending && (
-                <p className="flex items-center gap-3 text-sm font-medium">
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  {searches.length > 0
-                    ? "Following up on what it found…"
-                    : "Searching your documents…"}
-                </p>
-              )
-            )}
-          </>
-        )}
-
-        {!pending && (
-          <div className="text-xs mt-3 font-mono text-muted-foreground">
-            {formatTimestamp(message.timestamp)}
-          </div>
-        )}
+        <p className="flex-1 basis-64 font-medium">{message.content}</p>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => onRetry?.(message.id)}
+        >
+          <RotateCcw />
+          Try again
+        </Button>
       </div>
+    );
+  }
+
+  return (
+    <div
+      className="page enter p-5 sm:p-7"
+      aria-live="polite"
+      aria-busy={pending}
+    >
+      {searches.length > 0 && (
+        <ul className="mb-4 space-y-1 text-muted-foreground">
+          {searches.map((search, index) => (
+            <li
+              // biome-ignore lint/suspicious/noArrayIndexKey: append-only list that can repeat a search
+              key={index}
+              className="enter flex items-start gap-2"
+            >
+              <Search aria-hidden="true" className="mt-1 size-4 shrink-0" />
+              Also searched for “{search}”
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {message.content ? (
+        <Answer
+          messageId={message.id}
+          text={message.content}
+          sources={pending ? undefined : message.sources}
+          onSourceClick={onSourceClick}
+          openSource={openSource}
+        />
+      ) : (
+        pending && (
+          <Reading
+            label={
+              searches.length > 0
+                ? "Following up on what it found…"
+                : "Reading your documents…"
+            }
+          />
+        )
+      )}
     </div>
   );
 });
 
 interface AnswerProps {
+  messageId: string;
   text: string;
   sources?: SearchResult[]; // missing while the answer is being written
-  onSourceClick: (source: SearchResult) => void;
+  onSourceClick: (source: OpenSource) => void;
+  openSource: OpenSource | null;
 }
 
-function Answer({ text, sources, onSourceClick }: AnswerProps) {
+function Answer({
+  messageId,
+  text,
+  sources,
+  onSourceClick,
+  openSource,
+}: AnswerProps) {
   const [showOthers, setShowOthers] = useState(false);
-  const { markdown, cited } = linkCitations(
-    text,
-    sources ? sources.length : Number.POSITIVE_INFINITY,
-  );
+  const { markdown, order } = useMemo(() => {
+    const { markdown } = linkCitations(
+      text,
+      sources ? sources.length : Number.POSITIVE_INFINITY,
+    );
+    // Numbered as they come up, so that a source keeps its number and colour
+    // while the rest of the answer is written
+    const found = markdown.matchAll(/\(#source-(\d+)\)/g);
+    return { markdown, order: [...new Set([...found].map(([, n]) => +n))] };
+  }, [text, sources]);
+  const openId = openSource?.source.chunkId;
 
   const components = useMemo<Components>(
     () => ({
@@ -136,39 +128,68 @@ function Answer({ text, sources, onSourceClick }: AnswerProps) {
               href={href}
               target="_blank"
               rel="noopener noreferrer"
-              className="underline decoration-ledger"
+              className="link"
             >
               {children}
             </a>
           );
         }
+        const position = order.indexOf(Number(citation[1])) + 1;
         const source = sources?.[Number(citation[1]) - 1];
         return (
           <button
             type="button"
             disabled={!source}
-            onClick={() => source && onSourceClick(source)}
+            onClick={() =>
+              source &&
+              onSourceClick({
+                source,
+                position,
+                messageId,
+                claim: citingText(markdown, Number(citation[1])),
+              })
+            }
+            aria-label={`Source ${position}${source ? `, ${source.document.filename}` : ""}`}
+            aria-pressed={source !== undefined && source.chunkId === openId}
             title={source?.document.filename}
-            className="px-1.5 font-mono text-xs border border-border bg-secondary text-secondary-foreground enabled:cursor-pointer enabled:hover:border-ledger focus-ring-enhanced transition-colors"
+            className="cite"
+            style={markerStyle(position)}
           >
-            {children}
+            {position}
           </button>
         );
       },
     }),
-    [sources, onSourceClick],
+    [markdown, order, sources, onSourceClick, messageId, openId],
   );
 
-  const numbered = (sources ?? []).map((source, index) => ({
-    source,
-    number: index + 1,
-  }));
-  const used = numbered.filter(({ number }) => cited.includes(number));
-  const others = numbered.filter(({ number }) => !cited.includes(number));
+  const used = sources
+    ? order.flatMap((number) => sources[number - 1] ?? [])
+    : [];
+  const others = (sources ?? []).filter((source) => !used.includes(source));
+
+  const row = (source: SearchResult, index: number, cited: boolean) => {
+    const position = cited ? index + 1 : used.length + index + 1;
+    const claim = cited ? citingText(markdown, order[index]) : "";
+    return (
+      <SourceRow
+        key={source.chunkId}
+        source={source}
+        preview={
+          markPassage(source.text, claim).find((part) => part.marked)?.text ??
+          source.text
+        }
+        position={position}
+        cited={cited}
+        open={source.chunkId === openId}
+        onClick={() => onSourceClick({ source, position, messageId, claim })}
+      />
+    );
+  };
 
   return (
     <>
-      <div className="break-words text-sm leading-relaxed space-y-3 [&_ul]:list-disc [&_ol]:list-decimal [&_ul]:pl-5 [&_ol]:pl-5 [&_li]:mt-1 [&_code]:font-mono [&_pre]:overflow-x-auto">
+      <div className="space-y-4 break-words text-lg leading-relaxed [&_:is(h1,h2,h3)]:text-xl [&_:is(h1,h2,h3)]:font-bold [&_code]:text-[0.92em] [&_li]:mt-1.5 [&_ol]:list-decimal [&_ol]:pl-6 [&_pre]:overflow-x-auto [&_ul]:list-disc [&_ul]:pl-6">
         {/* Images are dropped: a document could otherwise make the model
             embed one that calls out to another site */}
         <Markdown disallowedElements={["img"]} components={components}>
@@ -176,43 +197,30 @@ function Answer({ text, sources, onSourceClick }: AnswerProps) {
         </Markdown>
       </div>
 
-      {numbered.length > 0 && (
-        <div className="mt-4 pt-3 border-t border-border space-y-2">
+      {used.length + others.length > 0 && (
+        <div className="enter -mx-3 mt-6 border-t border-border pt-3">
           {used.length > 0 && (
-            <>
-              <span className="catalog-number block">SOURCES</span>
-              {used.map(({ source, number }) => (
-                <SourceRow
-                  key={source.chunkId}
-                  source={source}
-                  number={number}
-                  onClick={onSourceClick}
-                />
-              ))}
-            </>
+            <ul>{used.map((source, index) => row(source, index, true))}</ul>
           )}
           {others.length > 0 && (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => setShowOthers(!showOthers)}
               aria-expanded={showOthers}
-              className="block py-1 text-xs text-muted-foreground underline decoration-ledger hover:text-foreground cursor-pointer focus-ring-enhanced"
+              className="font-medium text-muted-foreground"
             >
               {showOthers ? "Hide" : "Show"} {others.length}{" "}
               {used.length > 0 ? "other " : ""}
               {others.length === 1 ? "passage" : "passages"} it read
               {used.length > 0 ? "" : ", none cited"}
-            </button>
+            </Button>
           )}
-          {showOthers &&
-            others.map(({ source, number }) => (
-              <SourceRow
-                key={source.chunkId}
-                source={source}
-                number={number}
-                onClick={onSourceClick}
-              />
-            ))}
+          {showOthers && (
+            <ul className="enter">
+              {others.map((source, index) => row(source, index, false))}
+            </ul>
+          )}
         </div>
       )}
     </>
@@ -221,28 +229,44 @@ function Answer({ text, sources, onSourceClick }: AnswerProps) {
 
 interface SourceRowProps {
   source: SearchResult;
-  number: number;
-  onClick: (source: SearchResult) => void;
+  preview: string;
+  position: number;
+  cited: boolean;
+  open: boolean;
+  onClick: () => void;
 }
 
-function SourceRow({ source, number, onClick }: SourceRowProps) {
+function SourceRow({
+  source,
+  preview,
+  position,
+  cited,
+  open,
+  onClick,
+}: SourceRowProps) {
   return (
-    <button
-      type="button"
-      onClick={() => onClick(source)}
-      className="flex w-full gap-3 border border-border bg-background p-3 text-left text-sm cursor-pointer hover:border-ledger focus-ring-enhanced transition-colors"
-    >
-      <span className="font-mono text-xs leading-5 text-muted-foreground">
-        [{number}]
-      </span>
-      <span className="min-w-0">
-        <span className="block font-medium break-words">
-          {source.document.filename}
+    <li>
+      <button
+        type="button"
+        onClick={onClick}
+        aria-pressed={open}
+        className="flex w-full items-start gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-accent aria-pressed:bg-accent"
+      >
+        <span
+          className="cite mt-0.5 shrink-0"
+          style={cited ? markerStyle(position) : undefined}
+        >
+          {position}
         </span>
-        <span className="line-clamp-2 text-muted-foreground leading-relaxed">
-          {source.text}
+        <span className="min-w-0">
+          <span className="block break-words font-semibold">
+            {source.document.filename}
+          </span>
+          <span className="line-clamp-1 font-serif text-[0.9375rem] text-muted-foreground">
+            {preview}
+          </span>
         </span>
-      </span>
-    </button>
+      </button>
+    </li>
   );
 }
